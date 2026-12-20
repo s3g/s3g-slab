@@ -218,6 +218,7 @@ final class GestureEngine {
         RoutSynth.Key playingKey;
         long keyCycle, pathCycle;
         int pathArticulation;
+        final SlabPathArticulation expression=new SlabPathArticulation();
         NoutCorpus crossingCorpus;
         int crossingHome, crossingEdit, crossingContact;
         float crossingX, crossingY;
@@ -945,9 +946,9 @@ final class GestureEngine {
             synth.drift.release(lane.index);
             return RoutSynth.REST;
         }
-        if (lane.keyNote != RoutSynth.REST) return lane.keyNote;
-        if (lane.playingKey != null) return lane.playingKey.note;
-        return gridPlaysSynth(lane) ? lane.gridNote : synth.drift.noteAt(lane.index, lane.current.x, lane.current.y, synth);
+        int note = lane.keyNote != RoutSynth.REST ? lane.keyNote : lane.playingKey != null ? lane.playingKey.note
+                : gridPlaysSynth(lane) ? lane.gridNote : synth.drift.noteAt(lane.index, lane.current.x, lane.current.y, synth);
+        return synth.restCell(note - RoutSynth.FIRST_CELL) ? RoutSynth.REST : note;
     }
 
     int drawCrossing(Lane lane, int cell) {
@@ -960,23 +961,23 @@ final class GestureEngine {
     }
 
     int drawCrossing(Lane lane, int cell, boolean measureEdge) {
-        if ((!synth.blendCrossings && !measureEdge) || !drawsMaterial(lane) || synth.corpus == null || !synth.corpus.populated(cell)) {
+        if ((!synth.blendCrossings && !measureEdge) || !drawsMaterial(lane) || synth.field() == null || !synth.field().populated(cell)) {
             lane.crossingCorpus = null;
             return 0;
         }
         // Drift pins a stationary contact. Its mix should stay pinned with it until the drawing moves again.
         float x = lane.current.x, y = lane.current.y;
-        if (lane.crossingCorpus != synth.corpus || lane.crossingHome != cell || lane.crossingX != x
+        if (lane.crossingCorpus != synth.field() || lane.crossingHome != cell || lane.crossingX != x
                 || lane.crossingY != y || lane.crossingEdit != synth.geometryRevision) {
             synth.geometry.updateSites(synth);
-            lane.crossingCorpus = synth.corpus;
+            lane.crossingCorpus = synth.field();
             lane.crossingX = x;
             lane.crossingY = y;
             lane.crossingHome = cell;
             lane.crossingEdit = synth.geometryRevision;
             lane.crossingContact = synth.geometry.crossing(cell, x, y);
         }
-        return lane.crossingContact;
+        return synth.restCell(RoutSynthGeometry.crossingCell(lane.crossingContact)) ? 0 : lane.crossingContact;
     }
 
     int synthVelocity(Lane lane) {
@@ -1791,7 +1792,10 @@ final class GestureEngine {
     }
 
     private static void release(Lane lane) {
-        if (lane.gate) lane.current = lane.current.released();
+        if (lane.gate) {
+            lane.current = lane.current.released();
+            lane.expression.reset();
+        }
         lane.gate = false;
         lane.playingKey = null;
         resetSynthGrid(lane);

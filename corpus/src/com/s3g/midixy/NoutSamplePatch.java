@@ -14,10 +14,19 @@ final class NoutSamplePatch {
         SAMPLE("SAMPLE"), PRISM("PRISM"), MORPH("MORPH"), PARTIAL_TRAILS("PARTIAL TRAILS"), MOTION("MOTION"),
         WAVESETS("WAVESETS"), STOCHASTIC("STOCHASTIC"), FORMANT("FORMANT"),
         FREEZE("FREEZE"), RESIDUE("RESIDUE"), IMPRINT("IMPRINT"), TRAILS("TRAILS"), INTERLOCK("INTERLOCK"), RAKE("RAKE"), STRATA("STRATA"), FOLD("FOLD"), STIPPLE("STIPPLE"), ETCH("ETCH"), SPALL("SPALL"),
-        SEAM("SEAM"), SHEAR("SHEAR"), DENDRITE("DENDRITE");
+        SEAM("SEAM"), SHEAR("SHEAR"), DENDRITE("DENDRITE"), ERRANT("ERRANT","errant.pcm",ANCESTRY,true,ERR_ARCHIVE_MODE),
+        WAVE_GEOMETRY("WAVE GEOMETRY","geometry.pcm",EXCITER,false,GEO_TENSION),
+        LF_SYNTH("LF SYNTH","lf.pcm",LF_LOAD,true,LF_STRIKE), FAULT("FAULT","fault.pcm",FAULT_SCAN,false,FAULT_CODEC),
+        STACK("STACK","stack.pcm",STACK_WIRE,true,STACK_PLAYER);
 
         final String label;
-        Engine(String label) { this.label = label; }
+        final String sourceFile;
+        final int firstAxis, sourceControl;
+        final boolean ladder;
+        Engine(String label) { this(label,null,-1,false,-1); }
+        Engine(String label,String sourceFile,int firstAxis,boolean ladder,int sourceControl) {
+            this.label=label; this.sourceFile=sourceFile; this.firstAxis=firstAxis; this.ladder=ladder; this.sourceControl=sourceControl;
+        }
         // These ordinals remain valid in previously saved patches.
         Engine supported() {
             switch (this) {
@@ -32,9 +41,10 @@ final class NoutSamplePatch {
          }
         boolean legacyDirect() { return ordinal() <= LOOP.ordinal(); }
         boolean points() { return ordinal() >= STIPPLE.ordinal() && ordinal() <= DENDRITE.ordinal(); }
+        boolean generated() { return sourceFile!=null; }
         boolean timePlate() { return this == MOTION || this == WAVESETS || this == STOCHASTIC || this == FORMANT; }
         boolean overlap() {
-            return this == GRAINS || this == WEAVE || this == PULSAR || timePlate();
+            return this == GRAINS || this == WEAVE || this == PULSAR || timePlate() || generated();
         }
     }
 
@@ -53,7 +63,7 @@ final class NoutSamplePatch {
             FILTER_ATTACK = 66, FILTER_DECAY = 67, FILTER_SUSTAIN = 68, FILTER_RELEASE = 69, FILTER_CURVE = 70,
             FILTER_CUTOFF = 71, FILTER_RESONANCE = 72, FILTER_PEAK = 73, FILTER_AMOUNT = 74;
     static final int LEGACY_PARAMETERS = 5, EXTENDED_PARAMETERS = 10, DOMAIN_PARAMETERS = 60,
-            CELL_FADE_PARAMETERS = 61, ENVELOPE_PARAMETERS = 75, TRAVEL_PARAMETERS = 78, PLATE_PARAMETERS = 91, DETAIL_PARAMETERS = 106, FIELD_PARAMETERS = 114, CONTACT_PARAMETERS = 120, POINT_PARAMETERS = 144, FIGURE_PARAMETERS = 168, WINDOW_PARAMETERS = 170, TIME_PARAMETERS = 171, PARAMETERS = 175;
+            CELL_FADE_PARAMETERS = 61, ENVELOPE_PARAMETERS = 75, TRAVEL_PARAMETERS = 78, PLATE_PARAMETERS = 91, DETAIL_PARAMETERS = 106, FIELD_PARAMETERS = 114, CONTACT_PARAMETERS = 120, POINT_PARAMETERS = 144, FIGURE_PARAMETERS = 168, WINDOW_PARAMETERS = 170, TIME_PARAMETERS = 171, MUTATE_PARAMETERS = 175, SYNTH_PARAMETERS = 185, SYNTH_SHAPE_PARAMETERS = 193, SYNTH_RIG_PARAMETERS = 205, SYNTH_SOURCE_PARAMETERS = 221, SINGLE_PATH_PARAMETERS = 224, PARAMETERS = 230;
     static final int REGISTER = 114, RAKE_WIDTH = 115, CROSSOVER = 116, UPPER_RATE = 117, FOLD_FLOOR = 118, FOLD_SPAN = 119;
     static final int SETS=120, CLUMP=121, SET_ORDER=122, SET_HOLD=123, RECAST=124, BLEED=125, POINT_FLOOR=126, CONTRAST=127;
     static final int CANDIDATES=128, CONTOUR=129, RANK_STEP=130, CHORD=131, RANK_GAP=132, HARMONIZE=133, DIVISOR=134, BEND=135;
@@ -62,6 +72,20 @@ final class NoutSamplePatch {
     static final int PEAK_RANK=160, PARTNER_RANK=161, INTERVAL_SCALE=162, GROW_DIR=163, BRANCHES=164, GENERATIONS=165, GROW_SPACING=166, FALLOFF=167;
     static final int POINT_WINDOW=168, GRAIN_OVERLAP=169, FORMANT_OVERLAP=170;
     static final int STOCH_MODE=171, MUTATE_ORIGIN=172, EVOLVE=173, LISTEN=174;
+    static final int ANCESTRY=175, MUTATION=176, CROSSWIRE=177, EXCITER=178, FOLD_DEPTH=179, MESH=180,
+            VISIT=181, HOLD_FAMILY=182, FAMILY_REACH=183, ENTRY=184;
+    static final int LINE_TONE=185, LINE_RESONANCE=186, LINE_DRIVE=187, LINE_WIDTH=188,
+            GEO_HOLD=189, GEO_EDGE=190, GEO_RECTIFY=191, GEO_BITS=192;
+    static final int LF_LOAD=193, LF_COUPLE=194, LF_TEAR=195, LF_FOCUS=196,
+            FAULT_SCAN=197, FAULT_DAMAGE=198, FAULT_RECEIVER=199, FAULT_AC=200,
+            STACK_WIRE=201, STACK_AMP=202, STACK_RETURN=203, STACK_AIR=204;
+    static final int ERR_ARCHIVE_MODE=205, ERR_MATERIAL=206, GEO_TENSION=207, GEO_DAMP=208,
+            LF_STRIKE=209, LF_DAMP=210, LF_MOTION_RATE=211, LF_MOTION_DEPTH=212,
+            FAULT_CODEC=213, FAULT_GEOMETRY=214, FAULT_FUZZ=215, FAULT_METAL=216,
+            STACK_PLAYER=217, STACK_HARMONIC=218, STACK_SAG=219, STACK_CONE=220;
+    static final int PATH_INPUT=221, PATH_DEST=222, PATH_DEPTH=223,
+            PATH_INPUT_2=224, PATH_DEST_2=225, PATH_DEPTH_2=226,
+            PATH_INPUT_3=227, PATH_DEST_3=228, PATH_DEPTH_3=229;
     boolean mutates() { return engine == Engine.STOCHASTIC && values[STOCH_MODE] == 1; }
 
     private static final float[] GRAIN_FACTORS = {0, .5f, 1, 1.5f, 2, 3, 4};
@@ -223,11 +247,38 @@ final class NoutSamplePatch {
         choices("OVERLAP",0,"FREE","0.5×","1×","1.5×","2×","3×","4×"),
         choices("OVERLAP",2,"1×","1.5×","2×","2.5×","3×"),
         choices("MODE",0,"WALK","MUTATE"), choices("ORIGIN",1,"ATTACK","BODY"),
-        slider("EVOLVE",0,32,4,"HZ"), slider("LISTEN",0,100,0,"%")
+        slider("EVOLVE",0,32,4,"HZ"), slider("LISTEN",0,100,0,"%"),
+        slider("ANCESTRY",0,100,60,"%"), slider("MUTATION",0,100,34,"%"), slider("CROSSWIRE",0,100,25,"%"),
+        slider("TONE / STRIKE",0,100,32,"%"), slider("FOLD",0,100,38,"%"), slider("MESH",0,100,55,"%"),
+        choices("VISIT",1,"STRIKE","PULSE","CLOUD"), choices("HOLD FAMILY",0,"OFF","ON"),
+        slider("FAMILY REACH",0,100,36,"%"), slider("ENTRY",0,100,0,"%"),
+        slider("TONE",0,100,100,"%"), slider("RESONANCE",0,100,0,"%"),
+        slider("DRIVE",0,100,0,"%"), slider("WIDTH",0,150,100,"%"),
+        slider("HOLD",0,100,0,"%"), slider("EDGE",0,100,0,"%"),
+        slider("RECTIFY",0,100,0,"%"), slider("BITS",0,100,0,"%"),
+        slider("LOADING",0,100,57,"%"), slider("COUPLING",0,100,40,"%"), slider("MEMBRANE DRIVE",0,100,20,"%"), slider("LOW FOCUS",0,100,0,"%"),
+        slider("SCAN",0,100,28,"%"), slider("CODEC DAMAGE",0,100,22,"%"), slider("RECEIVER",0,100,72,"%"), slider("AC COUPLE",0,100,0,"%"),
+        slider("WIRE",0,100,58,"%"), slider("AMP LOAD",0,100,40,"%"), slider("FEEDBACK",0,100,35,"%"), slider("CAB AIR",0,100,0,"%"),
+        choices("ARCHIVE MODE",0,"ANY","CELL","PHRASE"), choices("MATERIAL",0,"ANY","LOW","HIGH"),
+        choices("MESH TENSION",0,"ANY","LOOSE","MEDIUM","TIGHT"), choices("MESH DAMPING",0,"ANY","LIGHT","HEAVY"),
+        choices("STRIKE POINT",0,"ANY","CENTER","MIDDLE","RIM"), choices("DAMPING",0,"ANY","OPEN","DAMPED"),
+        slider("MOTION RATE",5,2000,200,"CHZ"), slider("MOTION DEPTH",0,100,0,"%"),
+        choices("CODEC",0,"ANY","ADPCM","CVSD","MU-LAW"), choices("FIELD GEOMETRY",0,"ANY","LOW","HIGH"),
+        slider("BASS FUZZ",0,100,0,"%"), slider("METAL",0,100,55,"%"),
+        choices("PLAYER",0,"ANY","POWER","HAND","LEAD"), choices("HARMONIC",0,"ANY","LOW","HIGH"),
+        slider("SUPPLY SAG",0,100,0,"%"), slider("CONE BREAKUP",0,100,0,"%"),
+        choices("1 SOURCE",0,"OFF","SPEED","EDGE","DWELL"),
+        choices("1 DESTINATION",0,"FIRST","SECOND","THIRD"), slider("1 DEPTH",-100,100,50,"%"),
+        choices("2 SOURCE",0,"OFF","SPEED","EDGE","DWELL"),
+        choices("2 DESTINATION",1,"FIRST","SECOND","THIRD"), slider("2 DEPTH",-100,100,50,"%"),
+        choices("3 SOURCE",0,"OFF","SPEED","EDGE","DWELL"),
+        choices("3 DESTINATION",2,"FIRST","SECOND","THIRD"), slider("3 DEPTH",-100,100,50,"%")
     };
 
     static final Engine[] TIME = {Engine.SAMPLE, Engine.GRAINS, Engine.WEAVE, Engine.PULSAR, Engine.MOTION, Engine.WAVESETS, Engine.STOCHASTIC, Engine.FORMANT};
     static final Engine[] SPECTRAL = {Engine.STIPPLE, Engine.ETCH, Engine.SPALL, Engine.SEAM, Engine.SHEAR, Engine.DENDRITE};
+    static final Engine[] GENERATED = {Engine.ERRANT, Engine.WAVE_GEOMETRY, Engine.LF_SYNTH, Engine.FAULT, Engine.STACK};
+    static final NoutSamplePatch ERRANT = defaults(Engine.ERRANT);
     static final NoutSamplePatch SAMPLE = defaults(Engine.SAMPLE);
     static final NoutSamplePatch GRAIN = defaults(Engine.GRAINS);
     static final NoutSamplePatch STIPPLE = defaults(Engine.STIPPLE);
@@ -236,11 +287,15 @@ final class NoutSamplePatch {
     final float ratio;
     final boolean glidePitch;
     private final float[] currentValues;
+    private final int[] gestureIds;
+    private final float gesture0, gesture1, gesture2;
+    private final boolean gesturePitch;
 
     private NoutSamplePatch(Engine engine, int[] values, float[] currentValues, boolean glidePitch) {
         this.engine = engine;
         this.values = values;
         this.currentValues = currentValues;
+        gestureIds=null; gesture0=gesture1=gesture2=0; gesturePitch=false;
         this.glidePitch = glidePitch;
         ratio = (float) Math.pow(2, value(PITCH) / 12.0);
     }
@@ -254,6 +309,14 @@ final class NoutSamplePatch {
             case ETCH: values[DENSITY]=7; values[SIZE]=55; break;
             case SEAM: values[DENSITY]=9; values[SIZE]=38; break;
             case SHEAR: values[DENSITY]=4; values[SIZE]=28; break;
+            case ERRANT: case WAVE_GEOMETRY: case LF_SYNTH: case FAULT: case STACK:
+                values[VISIT]=2; values[GRAIN_OVERLAP]=4; values[WINDOW]=3;
+                values[DENSITY]=8; values[SIZE]=85; values[SEED]=17;
+                values[AMP_ATTACK]=engine==Engine.ERRANT ? 12 : 24;
+                values[AMP_DECAY]=engine==Engine.ERRANT ? 150 : 220;
+                values[AMP_SUSTAIN]=engine==Engine.ERRANT ? 78 : 72;
+                values[AMP_RELEASE]=engine==Engine.ERRANT ? 180 : 300;
+                break;
             case DENDRITE: values[DENSITY]=3; values[SIZE]=30; break;
             case SPALL: values[DENSITY]=5; values[SIZE]=17; break;
             case SAMPLE: values[SPREAD] = 20; values[SIZE] = 85; values[DENSITY] = 24; break;
@@ -272,6 +335,11 @@ final class NoutSamplePatch {
     boolean usesPartner() { return engine == Engine.SEAM || pairedGrains(); }
 
     float value(int parameter) {
+        if (gestureIds!=null) {
+            if (parameter==gestureIds[0]) return gesture0;
+            if (parameter==gestureIds[1]) return gesture1;
+            if (parameter==gestureIds[2]) return gesture2;
+        }
         return currentValues == null ? values[parameter] : currentValues[parameter];
     }
 
@@ -282,6 +350,28 @@ final class NoutSamplePatch {
         for (int p = 0; p < rounded.length; p++) rounded[p] = Math.round(settings[p]);
         return new NoutSamplePatch(engine, rounded, settings.clone(), glide);
     }
+
+    // One immutable audio target for the three simultaneous gestures. Preserve the
+    // clip's fractional values outside the mapped destinations and copy integer settings once.
+    NoutSamplePatch(NoutSamplePatch base,int[] ids,float[] effective,boolean pitchMapped) {
+        engine=base.engine;
+        gestureIds=ids;
+        gesture0=effective[0]; gesture1=effective[1]; gesture2=effective[2];
+        int[] rounded=base.values;
+        for(int i=0;i<ids.length;i++) {
+            int id=ids[i], value=Math.round(effective[i]);
+            if(rounded[id]==value) continue;
+            if(rounded==base.values) rounded=base.values.clone();
+            rounded[id]=value;
+        }
+        values=rounded;
+        currentValues=base.currentValues;
+        gesturePitch=pitchMapped;
+        glidePitch=base.glidePitch || pitchMapped;
+        ratio=pitchMapped ? (float)Math.pow(2,value(PITCH)/12.0) : base.ratio;
+    }
+
+    boolean pathPitch() { return gesturePitch; }
 
     NoutSamplePatch with(int parameter, int value) {
         if (values[parameter] == value) return this;

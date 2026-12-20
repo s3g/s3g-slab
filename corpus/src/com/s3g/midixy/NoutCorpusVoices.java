@@ -16,7 +16,7 @@ final class NoutCorpusVoices {
         final NoutCorpus corpus;
         final int cell, velocity, articulation, pathArticulation, partnerCell, partnerFragment;
         final float pressure, edgeDepth, gesture;
-        final int crossing;
+        final int crossing, fieldPitch;
         final Target edge;
         final NoutSamplePatch patch;
         final RoutPercussion.Route route;
@@ -47,11 +47,17 @@ final class NoutCorpusVoices {
         }
         Target(NoutCorpus corpus, int cell, int velocity, int articulation, int pathArticulation, float pressure,
                NoutSamplePatch patch, RoutPercussion.Route route, int adjacent, int crossing, int edgePartner, float edgeDepth, float gesture) {
+            this(corpus,cell,velocity,articulation,pathArticulation,pressure,patch,route,adjacent,crossing,edgePartner,edgeDepth,gesture,-1,-1);
+        }
+        Target(NoutCorpus corpus, int cell, int velocity, int articulation, int pathArticulation, float pressure,
+               NoutSamplePatch patch, RoutPercussion.Route route, int adjacent, int crossing, int edgePartner,
+               float edgeDepth, float gesture, int fieldPitch, int edgePitch) {
+            this.fieldPitch = fieldPitch;
             this.gesture = gesture;
             this.edgeDepth = edgeDepth;
             this.crossing = crossing;
             this.edge = crossing == 0 ? null : new Target(corpus, RoutSynthGeometry.crossingCell(crossing), velocity, articulation,
-                    pathArticulation, pressure, patch, route, edgePartner, 0, -1, edgeDepth, gesture);
+                    pathArticulation, pressure, patch, route, edgePartner, 0, -1, edgeDepth, gesture, edgePitch, -1);
             int partner = patch.partnerChoice() < 0 ? adjacent : patch.partnerChoice() - 1;
             partnerFragment = corpus.populated(partner) ? corpus.neighbor(partner, 0)
                     : corpus.neighbor(cell, Math.min(1, corpus.count - 1));
@@ -76,6 +82,7 @@ final class NoutCorpusVoices {
         boolean wrap, carried;
         float skew, timeDepth, ampDepth;
         boolean mutating;
+        int openingRamp;
         int mutationSeam;
         final SlabMutation.Shape mutationShape = new SlabMutation.Shape();
         int knot, knotLength, deformSeed, walkLaw;
@@ -190,14 +197,21 @@ final class NoutCorpusVoices {
         int appliedSeed, anchor, fadeIn, fadeInLength, waveIndex, repeatsLeft;
         int cycleInGroup, groupPass, lastWaveCount, lastWaveProcess;
         final int[] cycleOrder = new int[32];
+        int synthFamily = -1;
+        boolean synthReleased, synthCloud;
+        double synthNextPosition, synthEntry;
+        final SlabSynthAtlas.Blend synthBlend = new SlabSynthAtlas.Blend();
         final SlabMutation mutation = new SlabMutation();
         Reader mutationLead;
         double waveFraction, motorPhase, formPeriod, subPhase;
         boolean spliceEntry;
         double sourcePhase, pitchRatio;
+        boolean followPitch;
         float left, right;
 
-        Stream(int index) {
+        final SlabSynthShape synthShape;
+        Stream(int index,int rate) {
+            synthShape = new SlabSynthShape(rate);
             random = (index + 1) * 8191;
             for (int i = 0; i < voices.length; i++) voices[i] = new Reader();
         }
@@ -207,6 +221,9 @@ final class NoutCorpusVoices {
         void restart(Target target) {
             pairPhase = 0;
             mutationLead = null;
+            synthShape.reset();
+            synthFamily = -1;
+            synthReleased = synthCloud = false;
             clock = events = appliedSeed = 0;
             fragment = prior = -1;
             waveIndex = -1; lastWaveCount = 0; repeatsLeft = cycleInGroup = groupPass = 0;
@@ -264,11 +281,15 @@ final class NoutCorpusVoices {
 
     private static final class Head {
         final float[] sends = new float[4];
-        final float[] spectralMix = new float[2 * RoutPercussionMix.BLOCK];
-        int spectralFrames;
+        final float[] protectedMix = new float[2 * RoutPercussionMix.BLOCK];
+        int protectedFrames;
+        SlabSpectralPeaks peakGroup;
         final NoutSpectral spectral;
         final RoutMixerEq.Filter eq;
-        final NoutEnvelope envelope;
+        NoutEnvelope envelope, tailEnvelope;
+        boolean independentTail;
+        float retiredL, retiredR;
+        int retireFrames, retireRemaining;
         Target current, releaseSource, leadTarget, tailTarget;
         int spliceCell=-1, spliceRemaining;
         Stream lead, tail;
@@ -280,9 +301,10 @@ final class NoutCorpusVoices {
         Head(int index, int rate, RoutMixerEq.Table table) {
             spectral = new NoutSpectral(index);
             envelope = new NoutEnvelope(rate);
+            tailEnvelope = new NoutEnvelope(rate);
             eq = new RoutMixerEq.Filter(table);
-            lead = new Stream(index);
-            tail = new Stream(index);
+            lead = new Stream(index,rate);
+            tail = new Stream(index,rate);
         }
 
         float tailGain() { return rampStart * remaining / rampFrames; }
@@ -293,7 +315,7 @@ final class NoutCorpusVoices {
         }
 
         void finishWithin(int frames) {
-            if (tailTarget != null && remaining > frames) ramp(tailGain(), frames);
+            if (!independentTail && tailTarget != null && remaining > frames) ramp(tailGain(), frames);
         }
 
         void swapStreams() {
@@ -308,8 +330,8 @@ final class NoutCorpusVoices {
     private final SlabMutation.Listener listener = new SlabMutation.Listener();
     private boolean listening;
     private final SlabVoiceLevels plateLevels;
-    private final SlabSpectralPeaks spectralPeaks;
-    private final int[] spectralHeads = new int[SLOTS + PREVIEW];
+    private final SlabSpectralPeaks spectralPeaks, lfPeaks;
+    private final int[] protectedHeads = new int[SLOTS + PREVIEW];
     private final AtomicReferenceArray<SlabScreen.Contact> screenContacts;
     private final SlabScreen.Gate[] screenGates = new SlabScreen.Gate[PREVIEW];
     private final SlabSieveFilter[] response = new SlabSieveFilter[PREVIEW];
@@ -344,6 +366,7 @@ final class NoutCorpusVoices {
         }
         this.plateLevels = plateLevels;
         spectralPeaks = new SlabSpectralPeaks(rate);
+        lfPeaks = new SlabSpectralPeaks(rate);
         this.rate = rate;
         this.targets = targets;
         this.settings = settings;
@@ -415,6 +438,8 @@ final class NoutCorpusVoices {
             // A departed edge is already inaudible. Retire it even if the patch has a long release.
             head.lead.clear();
             head.tail.clear();
+            head.independentTail = false;
+            head.retireRemaining = 0;
             head.spectral.silence();
             head.current = head.leadTarget = head.tailTarget = head.releaseSource = null;
             head.running = head.queued = false;
@@ -425,7 +450,7 @@ final class NoutCorpusVoices {
         boolean resumeQueued = head.queued && head.tailTarget == null;
         if (previous != next || resumeQueued) {
             boolean newGate = next != null && (previous == null || next.corpus != previous.corpus
-                    || next.articulation != previous.articulation
+                    || next.fieldPitch != previous.fieldPitch || next.articulation != previous.articulation
                     || next.pathArticulation != previous.pathArticulation && NoutEnvelope.shapesPath(next.patch));
             boolean newCell = next != null && (resumeQueued || newGate || next.cell != previous.cell
                     || next.patch.engine != previous.patch.engine
@@ -433,22 +458,33 @@ final class NoutCorpusVoices {
                     || next.patch.values[SEED] != previous.patch.values[SEED]
                     || !next.patch.mutates() && (next.patch.values[POSITION] != previous.patch.values[POSITION]
                     || next.patch.values[FIELD] != previous.patch.values[FIELD]))
+                    || next.patch.engine.generated() && previous.patch.values[VISIT] == 0 && next.patch.values[VISIT] != 0
                     || next.patch.engine == Engine.SAMPLE && next.patch.values[PLAY] != previous.patch.values[PLAY]);
+            boolean overlapVisit = newCell && next.patch.engine.generated() && head.leadTarget != null
+                    && head.leadTarget.corpus == next.corpus && head.leadTarget.patch.engine == next.patch.engine;
+            if (head.independentTail && next != null
+                    && (next.corpus != head.tailTarget.corpus || next.patch.engine != head.tailTarget.patch.engine))
+                retireSynthTail(head);
+            if (overlapVisit) releasePreviousPlate(head, next);
             head.current = next;
             if (next == null) {
-                head.envelope.release();
+                boolean synthOff = previous != null && previous.patch.engine.generated();
+                if (synthOff) head.lead.synthReleased = true;
+                head.envelope.release(synthOff ? 4 : 0);
                 head.releaseSource = head.envelope.releasingSource() ? head.leadTarget : null;
                 head.queued = false;
             } else {
                 head.releaseSource = null;
                 head.envelope.prepare(next.patch);
-                if (newGate) {
+                if (newGate || overlapVisit) {
                     head.sourceArticulation++;
-                    head.envelope.start(!head.running);
-                    if (follow != null) head.envelope.followGate(follow.envelope);
+                    head.envelope.start(next.patch.engine.generated() || !head.running);
+                    if (follow != null && !overlapVisit) head.envelope.followGate(follow.envelope);
                 }
             }
-            if (head.releaseSource == null && (newCell || next == null)) {
+            if (overlapVisit) {
+                head.leadTarget = next;
+            } else if (head.releaseSource == null && (newCell || next == null)) {
                 Target sounding = head.leadTarget;
                 if (previous != null && streamsCross(sounding, next)) {
                     crossStreams(head, next);
@@ -482,6 +518,45 @@ final class NoutCorpusVoices {
             }
         }
         return next != null && next.route.hasSends() || head.running && (head.sends[2] + head.sends[3] > .0001f);
+    }
+
+    // A drawn synth plate is a note. Reuse the two preallocated streams and give
+    // the outgoing source its own amp/filter state, including the current release age.
+    private void releasePreviousPlate(Head head, Target next) {
+        if (head.independentTail) retireSynthTail(head);
+        Target outgoing = head.leadTarget;
+        head.swapStreams();
+        NoutEnvelope old = head.envelope;
+        head.envelope = head.tailEnvelope;
+        head.tailEnvelope = old;
+        head.tailTarget = outgoing;
+        head.tail.synthReleased = true;
+        head.independentTail = true;
+        if (head.current != null) {
+            float fade = outgoing.cell == next.cell ? 0 : next.patch.value(CELL_FADE);
+            head.tailEnvelope.release(Math.max(4, fade));
+        }
+        head.lead.clear();
+        head.lead.restart(next);
+        head.lead.pitchRatio = next.patch.ratio;
+        if (outgoing.cell != next.cell) {
+            int fade = samples(next.patch.value(CELL_FADE));
+            head.lead.fadeIn = head.lead.fadeInLength = fade;
+        }
+        head.remaining = 0;
+        head.queued = false;
+    }
+
+    private void retireSynthTail(Head head) {
+        // Preserve the instantaneous contribution when a third visit steals
+        // the older release, even when two changes arrive within one audio block.
+        float leftOver = head.retireRemaining / (float)Math.max(1, head.retireFrames);
+        head.retiredL = head.retiredL * leftOver + head.tailEnvelope.left;
+        head.retiredR = head.retiredR * leftOver + head.tailEnvelope.right;
+        head.retireFrames = head.retireRemaining = Math.max(1, samples(4));
+        head.tail.clear();
+        head.tailTarget = null;
+        head.independentTail = false;
     }
 
     private int spliceWait(Stream stream, Target next) {
@@ -589,7 +664,8 @@ final class NoutCorpusVoices {
         }
         if (!observe && listening) listener.clear();
         listening = observe;
-        int spectralCount = 0;
+        int protectedCount = 0;
+        boolean hasSpectral=false, hasLF=false;
         float decay = plateLevels == null ? 0 : (float)Math.exp(-(end - start) / (rate * .080));
         for (int i = 0; i < heads.length; i++) {
             Head head = heads[i];
@@ -623,26 +699,34 @@ final class NoutCorpusVoices {
             boolean nativeOutput = head.spectral.render(target, end - start, rate, head.sourceArticulation);
             boolean spectral = nativeOutput || target != null && target.patch.engine.points()
                     || head.tailTarget != null && head.tailTarget.patch.engine.points();
-            if (spectral) {
-                if (spectralCount == 0) spectralPeaks.begin(end - start);
-                spectralHeads[spectralCount++] = i;
-                head.spectralFrames = 0;
+            boolean lf=target!=null && target.patch.engine==Engine.LF_SYNTH
+                    || head.tailTarget!=null && head.tailTarget.patch.engine==Engine.LF_SYNTH;
+            head.peakGroup=spectral ? spectralPeaks : lf ? lfPeaks : null;
+            if (head.peakGroup!=null) {
+                if(spectral && !hasSpectral) { spectralPeaks.begin(end-start); hasSpectral=true; }
+                if(!spectral && !hasLF) { lfPeaks.begin(end-start); hasLF=true; }
+                protectedHeads[protectedCount++] = i;
+                head.protectedFrames = 0;
             }
             boolean launchReaders = target != null && !target.patch.engine.points();
-            boolean glide = launchReaders && target.patch.glidePitch;
+            // Return held readers to their base speed when live pitch control is switched off.
+            boolean glide = launchReaders && (target.patch.glidePitch || head.lead.followPitch);
+            head.lead.followPitch = launchReaders && target.patch.pathPitch();
             double ratioStep = glide ? (target.patch.ratio - head.lead.pitchRatio) / (end - start) : 0;
             if (target != null && !glide) head.lead.pitchRatio = target.patch.ratio;
             int path = i % SLOTS;
             float prominence = observe ? listener.share(path) : 0;
             double seconds = (end-start)/(double)rate;
+            if (target!=null && target.patch.engine.generated()) head.lead.synthShape.prepare(target.patch);
+            if (head.tailTarget!=null && head.tailTarget.patch.engine.generated()) head.tail.synthShape.prepare(head.tailTarget.patch);
             updateDeformation(head.lead,target,seconds,prominence);
             if (head.tailTarget!=null) updateDeformation(head.tail,head.tailTarget,seconds,prominence);
             for (int frame = start; frame < end; frame++) {
                 head.lead.pitchRatio += ratioStep;
                 renderStream(head.lead, target, launchReaders && (live != null || head.releaseSource != null),
-                        glide, head.lead.voices.length - head.tail.active);
+                        glide, head.lead.voices.length - (head.independentTail ? 0 : head.tail.active));
                 float l = head.lead.left, r = head.lead.right;
-                if (head.tailTarget != null) {
+                if (head.tailTarget != null && !head.independentTail) {
                     int tailLimit = Math.min(head.tail.voices.length / 2, head.tail.voices.length - head.lead.active);
                     renderStream(head.tail, head.tailTarget, live != null || head.releaseSource != null, false, tailLimit);
                     float blend = head.tailGain();
@@ -658,7 +742,7 @@ final class NoutCorpusVoices {
                     l += head.spectral.output[local];
                     r += head.spectral.output[local + 1];
                 }
-                if (head.current == null && head.releaseSource == null && head.lead.active == 0 && head.tailTarget == null && !nativeOutput) {
+                if (head.current == null && head.releaseSource == null && head.lead.active == 0 && head.tailTarget == null && head.retireRemaining == 0 && !nativeOutput) {
                     head.running = false;
                     head.filterL = head.filterR = 0;
                     break;
@@ -670,8 +754,23 @@ final class NoutCorpusVoices {
                     head.leadTarget = null;
                     head.releaseSource = null;
                 }
-                head.filterL += head.coefficient * (head.envelope.left - head.filterL);
-                head.filterR += head.coefficient * (head.envelope.right - head.filterR);
+                l = head.envelope.left;
+                r = head.envelope.right;
+                if (head.independentTail) {
+                    renderStream(head.tail, head.tailTarget, true, false, head.tail.voices.length);
+                    head.tailEnvelope.apply(head.tail.left, head.tail.right);
+                    if (head.tailEnvelope.releasingSource()) {
+                        l += head.tailEnvelope.left;
+                        r += head.tailEnvelope.right;
+                    } else retireSynthTail(head);
+                }
+                if (head.retireRemaining > 0) {
+                    float gain = head.retireRemaining-- / (float)head.retireFrames;
+                    l += gain * head.retiredL;
+                    r += gain * head.retiredR;
+                }
+                head.filterL += head.coefficient * (l - head.filterL);
+                head.filterR += head.coefficient * (r - head.filterR);
                 l = head.filterL;
                 r = head.filterR;
                 if (head.eq.active()) {
@@ -690,35 +789,36 @@ final class NoutCorpusVoices {
                 l *= head.left * head.gain;
                 r *= head.right * head.gain;
                 if (measure) peak = Math.max(peak, Math.max(Math.abs(l), Math.abs(r)));
-                if (spectral) {
+                if (head.peakGroup!=null) {
                     int pos = frame - start;
-                    head.spectralMix[2 * pos] = l;
-                    head.spectralMix[2 * pos + 1] = r;
-                    head.spectralFrames++;
+                    head.protectedMix[2 * pos] = l;
+                    head.protectedMix[2 * pos + 1] = r;
+                    head.protectedFrames++;
                     float transmission = mask == null || filteredPath != null ? 1 : mask[pos];
-                    spectralPeaks.observe(pos, l * transmission, r * transmission);
+                    head.peakGroup.observe(pos, l * transmission, r * transmission);
                 } else {
                     routeFrame(head, route, path, bank, bankFx, mask, filteredPath, stereo, start, frame, l, r, fx, meters);
                 }
             }
             if (measure) plateLevels.publish(i, target == null ? -1 : target.cell, peak, decay);
         }
-        if (spectralCount > 0) {
-            spectralPeaks.finish(end - start);
-            for (int n = 0; n < spectralCount; n++) {
-                int i = spectralHeads[n], path = i % SLOTS;
+        if(hasSpectral) spectralPeaks.finish(end-start); else spectralPeaks.idle();
+        if(hasLF) lfPeaks.finish(end-start); else lfPeaks.idle();
+        if (protectedCount > 0) {
+            for (int n = 0; n < protectedCount; n++) {
+                int i = protectedHeads[n], path = i % SLOTS;
                 Head h = heads[i];
                 int bank = i == PREVIEW ? -1 : path / GestureEngine.LANES;
                 RoutPercussion.Route route = h.current == null ? null : h.current.route;
                 float[] mask = i == PREVIEW ? null : screenGain[path];
                 float[] filtered = i != PREVIEW && processingScreen[path] ? pathInput[path] : null;
-                for (int f = 0; f < h.spectralFrames; f++) {
-                    float g = spectralPeaks.gain[f];
+                for (int f = 0; f < h.protectedFrames; f++) {
+                    float g = h.peakGroup.gain[f];
                     routeFrame(h, route, path, bank, bank < 0 ? null : bankEffects[bank], mask, filtered,
-                            stereo, start, start + f, h.spectralMix[2*f] * g, h.spectralMix[2*f+1] * g, fx, meters);
+                            stereo, start, start + f, h.protectedMix[2*f] * g, h.protectedMix[2*f+1] * g, fx, meters);
                 }
             }
-        } else spectralPeaks.idle();
+        }
         if (screenContacts != null) mixScreenResponses(stereo,start,end,fx,meters);
         if (observe) listener.finish(end-start,rate);
         for (int bank = 0; bank < bankEffects.length; bank++) {
@@ -800,13 +900,14 @@ final class NoutCorpusVoices {
         if (head.fadeIn > 0) head.fadeIn--;
         float l = 0;
         float r = 0;
+        float lfWeight=0;
         for (int iVoice = 0; iVoice < head.active;) {
             Reader voice = head.voices[iVoice];
             NoutCorpus corpus = voice.corpus;
             float envelope = Math.min(1, Math.min((float) voice.age / voice.attack,
                     (float) (voice.duration - voice.age) / voice.release));
             float boundary = 1;
-            if (glide && voice.engine != Engine.FORMANT && voice.fade == 0 && corpus == target.corpus && voice.engine == target.patch.engine) {
+            if (glide && voice.engine != Engine.FORMANT && voice.fade == 0 && (corpus == target.corpus || voice.engine.generated()) && voice.engine == target.patch.engine) {
                 voice.step = voice.pitchScale * head.pitchRatio;
             }
             if (!voice.wrap && (voice.carried || glide)) {
@@ -820,8 +921,11 @@ final class NoutCorpusVoices {
                         : .5f + .5f * (phase - voice.skew) / (1 - voice.skew);
                 envelope = WINDOWS[voice.window][Math.min(WINDOW_STEPS, (int) (shaped * WINDOW_STEPS))];
             }
+            if (voice.engine.generated() && voice.openingRamp > 0 && voice.age < voice.duration / 2)
+                envelope = Math.min(1, voice.age / (float)voice.openingRamp);
             float crossingGain = voice.fade > 0 ? voice.fadeLevel * voice.fade / voice.fadeLength : incoming;
             float gain = Math.min(envelope, boundary) * voice.level * crossingGain;
+            if(voice.engine==Engine.LF_SYNTH) lfWeight+=gain;
             voice.read(voice.position);
             float a = voice.pcmReader.left, b = voice.pcmReader.right;
             int seam = voice.wrapFade;
@@ -877,6 +981,15 @@ final class NoutCorpusVoices {
             l *= head.motorGain;
             r *= head.motorGain;
         }
+        // Broad LF windows can sum coherently. Reduce their excess gain before the path's drive.
+        if(target!=null && target.patch.engine==Engine.LF_SYNTH && lfWeight>.9f/32768) {
+            float trim=(.9f/32768)/lfWeight;
+            l*=trim; r*=trim;
+        }
+        if (target!=null && target.patch.engine.generated() && head.synthShape.active()) {
+            head.synthShape.apply(l,r);
+            l=head.synthShape.left; r=head.synthShape.right;
+        }
         head.left = l;
         head.right = r;
     }
@@ -891,6 +1004,7 @@ final class NoutCorpusVoices {
         NoutSamplePatch patch = target.patch;
         NoutCorpus corpus = target.corpus;
         Engine engine = patch.engine;
+        if (engine.generated()) { launchSynth(head,target,limit); return; }
         if (engine.timePlate()) { launchPlate(head,target,limit); return; }
         boolean grain = engine == Engine.GRAINS;
         boolean weave = engine == Engine.WEAVE;
@@ -1039,6 +1153,63 @@ final class NoutCorpusVoices {
         float overlap = engine.overlap() ? Math.max(1f, duration / (2f * distance)) : 1;
         chosen.level = level * (Math.max(1, target.velocity) / 127f * .68f + .22f) / (32768 * overlap);
         chosen.corpus = corpus;
+    }
+
+    private void launchSynth(Stream stream,Target target,int limit) {
+        NoutSamplePatch p=target.patch;
+        SlabSynthAtlas atlas=SlabSynthAtlas.forEngine(p.engine);
+        if(atlas==null) { stream.clock=rate/20; return; }
+        int visit=p.values[VISIT];
+        int hop=Math.max(1,Math.round(rate/p.value(DENSITY)));
+        int duration=Math.max(3,samples(p.value(SIZE)));
+        if(visit==1) duration=Math.min(duration,hop);
+        if(visit==2) {
+            float overlap=p.grainOverlap();
+            duration=overlap>0 ? Math.round(hop*overlap) : Math.min(duration,4*hop);
+        }
+        stream.clock=visit==0 ? Integer.MAX_VALUE : hop-1;
+        int event=stream.events++;
+        int family=stream.synthReleased && stream.synthFamily>=0 ? stream.synthFamily
+                : atlas.family(target.corpus,target.cell,p,target.pressure,event);
+        SlabSynthAtlas.Blend blend=stream.synthBlend;
+        blend.set(p);
+        int needed=0;
+        for(float weight:blend.weight) if(weight>.00001f) needed++;
+        if(stream.active+needed>limit) return;
+        double tunedRate=atlas.tuning(target.fieldPitch,family)*NoutCorpus.RATE/rate;
+        double step=stream.pitchRatio*tunedRate;
+        float entry=SlabSynthAtlas.entry(target.corpus,target.cell,p);
+        int length=SlabSynthAtlas.FRAMES;
+        double anchor=entry*(length-2);
+        int window=p.values[WINDOW], edge=Math.max(1,Math.min(duration/3,samples(4)));
+        int seam=Math.min(length/8,Math.max(1,(int)(step*edge)));
+        // Two windows reading the same sustained source should meet in phase.
+        double position=visit==2 && stream.synthCloud && stream.synthFamily==family
+                ? wrapSynthPosition(stream.synthNextPosition+anchor-stream.synthEntry,length,seam) : anchor;
+        stream.synthFamily=family;
+        stream.synthCloud=visit==2;
+        stream.synthEntry=anchor;
+        stream.synthNextPosition=wrapSynthPosition(position+hop*step,length,seam);
+        float level=(.22f+.68f*target.velocity/127f)/(32768f*(visit==2 ? Math.max(1,duration/(2f*hop)) : 1));
+        for(int i=0;i<4;i++) {
+            if(blend.weight[i]<=.00001f) continue;
+            Reader v=stream.voices[stream.active++];
+            v.engine=p.engine; v.corpus=atlas.units; v.fragmentId=family*SlabSynthAtlas.VARIANTS+blend.variant[i];
+            v.base=v.corpus.start(v.fragmentId); v.length=length; v.position=position;
+            v.step=step; v.pitchScale=tunedRate;
+            v.mutating=v.carried=false; v.wrap=true; v.wrapFade=seam;
+            v.age=v.fade=0; v.duration=duration; v.window=window; v.skew=.5f;
+            // Give the first cloud window to the amp attack; later windows overlap normally.
+            v.openingRamp=visit==2 && duration>hop && event==0 ? Math.min(Math.max(1,duration/2),samples(3)) : 0;
+            v.attack=v.release=window==0 ? Math.max(1,duration/2) : edge;
+            v.panL=v.panR=1; v.level=level*blend.weight[i];
+        }
+    }
+
+    private static double wrapSynthPosition(double position,int length,int seam) {
+        int period=length-seam;
+        if (position>=length) return seam+(position-length)%period;
+        return position>=0 ? position : position-period*Math.floor(position/period);
     }
 
     private static boolean listens(Target t) {

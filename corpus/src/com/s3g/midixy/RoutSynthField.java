@@ -84,12 +84,12 @@ final class RoutSynthField {
             }
             int cell = geometry.cellAt(x, y);
             if (!geometry.contains(cell)) continue;
-            boolean playable = synth.corpus != null && synth.corpus.populated(cell);
+            boolean playable = synth.field() != null && synth.note(cell) != RoutSynth.REST;
             float strength = .65f + .35f * GestureEngine.clamp(lane.current.z);
             if (synth.screen.enabled)
                 strength *= .22f + .78f * synth.screen.at(lane.current.x, lane.current.y, synth.aspect);
             NoutCorpusVoices.Target target = audio == null ? null : audio.materialTarget(bank * GestureEngine.LANES + lane.index);
-            if (target != null && target.corpus == synth.corpus) {
+            if (target != null && target.corpus == synth.field()) {
                 if (target.edge != null && target.edge.cell != cell && geometry.contains(target.edge.cell)) {
                     float share = RoutSynthGeometry.crossingShare(target.crossing);
                     siteLight(canvas, target.edge.cell, lane.index, colors[lane.index], strength * share);
@@ -178,8 +178,8 @@ final class RoutSynthField {
         for (int i = 0; i < geometry.size; i++) {
             int cell = geometry.cells[i];
             if (!geometry.contains(cell)) continue;
-            boolean rest = synth.corpus == null || !synth.corpus.populated(cell);
-            if (rest && cell < RoutSynth.FIRST_REST && synth.corpus == null) continue;
+            boolean rest = synth.field() == null || synth.note(cell) == RoutSynth.REST;
+            if (rest && cell < RoutSynth.FIRST_REST && synth.field() == null) continue;
             paint.setColor(cell == selected ? 0xffeeeeee : rest ? 0xff818181 : 0xffaaaaaa);
             String label = synth.cellLabel(cell);
             float size = rest ? labelSize * .82f : labelSize;

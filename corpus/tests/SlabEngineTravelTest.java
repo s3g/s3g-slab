@@ -343,6 +343,83 @@ public final class SlabEngineTravelTest {
         for (int i = 0; i < BLOCK; i++) check(jump[i] == 0, "new strike does not travel between keys");
     }
 
+    static void ampPorosity(NoutCorpus corpus) {
+        for (int i=0;i<=100;i++) {
+            float d=i*.01f;
+            float old=Math.max(0,Math.min(1,(1-d*d)/.4375f));
+            check(Math.abs(SlabScreen.Amp.DEFAULT.gain(d)-old*old*(3-2*old))<1e-6,"legacy amp profile");
+        }
+        for (SlabScreen.Curve curve:SlabScreen.Curve.values()) for(boolean dip:new boolean[]{false,true}) {
+            SlabScreen.Amp hard=new SlabScreen.Amp(0,0,curve,dip);
+            check(hard.gain(.9999f)==(dip?0:1) && hard.gain(1)==(dip?1:0),"hard aperture");
+            SlabScreen.Amp fade=new SlabScreen.Amp(0,100,curve,dip);
+            for(int porosity:new int[]{0,50,100}) {
+                SlabScreen.Amp profile=new SlabScreen.Amp(porosity,100,curve,dip);
+                float floor=porosity/100f;
+                check(profile.gain(0)==(dip?floor:1) && profile.gain(1)==(dip?1:floor),"quiet side and full side");
+                for(int i=0;i<=100;i++) {
+                    float d=i/100f;
+                    check(Math.abs(profile.gain(d)-(floor+(1-floor)*fade.gain(d)))<1e-6,"porosity across edge");
+                }
+            }
+            float previous=fade.gain(0);
+            for(int i=1;i<=100;i++) {
+                float current=fade.gain(i/100f);
+                check(current>=0 && current<=1 && (dip ? current>=previous : current<=previous),"monotonic fade");
+                previous=current;
+            }
+            check(Math.abs(fade.gain(fade.halfLevelRadius())-.5f)<.001f,"preview contour matches audio gain");
+        }
+        SlabScreen s=new SlabScreen();
+        s.enabled=true;
+        SlabSieveLayout map=s.layout();
+        int cell=0;
+        while(!map.open(cell)) cell++;
+        float cx=map.mesh.x[cell], cy=map.mesh.y[cell];
+        float scale=map.scale(cell,s.radius());
+        // Halfway from center to a polygon vertex stays inside the same opening.
+        float x=s.centerX+(cx+.5f*scale*(map.mesh.px[cell][0]-cx))/1.7f;
+        float y=s.centerY+cy+.5f*scale*(map.mesh.py[cell][0]-cy);
+        Mixer dry=new Mixer(corpus), wet=new Mixer(corpus);
+        NoutSamplePatch patch=defaults(Engine.SAMPLE).with(PLAY,2);
+        dry.set(0,0,patch,0,0); wet.set(0,0,patch,0,0);
+        for(SlabScreen.Curve curve:new SlabScreen.Curve[]{SlabScreen.Curve.LIN,SlabScreen.Curve.LOG}) {
+            s.amp=new SlabScreen.Amp(50,100,curve,true);
+            float shaped=curve==SlabScreen.Curve.LIN ? .5f : ((float)Math.sqrt(101)-1)/100;
+            float expected=.5f+.5f*shaped;
+            check(Math.abs(s.at(x,y,1.7f)-expected)<.0001f,"display transmission");
+            SlabScreen.Contact old=wet.screens.get(0);
+            SlabScreen.Contact contact=s.contact(old,x,y,1.7f,0);
+            check(contact!=old && s.contact(contact,x,y,1.7f,0)==contact,"stationary contact sees edits");
+            wet.screens.set(0,contact);
+            double energy=0;
+            for(int b=0;b<30;b++) {
+                wet.render();dry.render();
+                if(b<12) continue;
+                for(int f=0;f<wet.block.length;f++){
+                    check(Math.abs(wet.block[f]-expected*dry.block[f])<.0001,"stereo amp fade");
+                    energy+=Math.abs(wet.block[f]);
+                }
+            }
+            check(energy>.1,"audible fade");
+        }
+        s.toggle(cell);
+        check(s.at(x,y,1.7f)==1,"dip leaves closed cells audible");
+        for(int p:new int[]{0,50,100}) {
+            s.amp=new SlabScreen.Amp(p,40,SlabScreen.Curve.LOG,false);
+            check(s.at(x,y,1.7f)==p/100f,"closed cells transmit the floor");
+            SlabScreen.Contact c=s.contact(wet.screens.get(0),x,y,1.7f,0);
+            wet.screens.set(0,c);
+            for(int b=0;b<25;b++) { wet.render(); dry.render(); }
+            for(int f=0;f<wet.block.length;f++)
+                check(Math.abs(wet.block[f]-p/100f*dry.block[f])<.0001,"held sound follows porosity");
+        }
+        for(SlabScreen.Response response:SlabScreen.Response.values()) if(response!=SlabScreen.Response.AMP) {
+            s.response=response;
+            check(s.at(x,y,1.7f)==0 && s.contact(null,x,y,1.7f,0).amp==SlabScreen.Amp.DEFAULT,"amp profile isolated");
+        }
+    }
+
     static void sieveLayouts() {
         java.util.Random points = new java.util.Random(72);
         for (int slot = 0; slot < SlabSieveLayout.SPACINGS; slot++) {
@@ -793,6 +870,7 @@ public final class SlabEngineTravelTest {
         pulse(c, 0, true, false);
         pulse(c, 0, false, true);
         sieveGeometry();
+        ampPorosity(c);
         sieveLayouts();
         editHeldSieve(c);
         sieveAudio(c);

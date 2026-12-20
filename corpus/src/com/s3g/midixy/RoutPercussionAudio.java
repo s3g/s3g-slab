@@ -61,6 +61,12 @@ final class RoutPercussionAudio {
 
     void material(int slot, NoutCorpus corpus, int cell, int velocity, int articulation, int pathArticulation, float pressure,
                   NoutSamplePatch patch, RoutPercussion.Route route, int adjacent, int crossing, int edgePartner, float edgeDepth, float gesture) {
+        material(slot,corpus,cell,velocity,articulation,pathArticulation,pressure,patch,route,adjacent,crossing,edgePartner,edgeDepth,gesture,-1,-1);
+    }
+
+    void material(int slot, NoutCorpus corpus, int cell, int velocity, int articulation, int pathArticulation, float pressure,
+                  NoutSamplePatch patch, RoutPercussion.Route route, int adjacent, int crossing, int edgePartner,
+                  float edgeDepth, float gesture, int fieldPitch, int edgePitch) {
         NoutCorpusVoices.Target previous = corpusTargets.get(slot);
         if (corpus == null || !corpus.populated(cell)) {
             if (previous != null) corpusTargets.set(slot, null);
@@ -68,9 +74,10 @@ final class RoutPercussionAudio {
                 || previous.velocity != velocity || previous.articulation != articulation
                 || previous.pathArticulation != pathArticulation || previous.pressure != pressure
                 || previous.patch != patch || previous.route != route || adjacent >= 0 && previous.partnerCell != adjacent
+                || previous.fieldPitch != fieldPitch || (previous.edge != null && previous.edge.fieldPitch != edgePitch)
                 || previous.gesture != gesture || previous.edgeDepth != edgeDepth || previous.crossing != crossing || (edgePartner >= 0 && previous.edge.partnerCell != edgePartner)) {
             corpusTargets.set(slot, new NoutCorpusVoices.Target(corpus, cell, velocity, articulation,
-                    pathArticulation, pressure, patch, route, adjacent, crossing, edgePartner, edgeDepth, gesture));
+                    pathArticulation, pressure, patch, route, adjacent, crossing, edgePartner, edgeDepth, gesture, fieldPitch, edgePitch));
         }
     }
 

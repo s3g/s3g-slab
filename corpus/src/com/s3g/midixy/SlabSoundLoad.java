@@ -39,6 +39,11 @@ final class SlabSoundLoad {
     private static NoutSamplePatch vary(NoutSamplePatch p, float amount) {
         if (amount == 0) return p;
         switch (p.engine) {
+            case LF_SYNTH: return shift(shift(p,LF_COUPLE,48*amount),LF_LOAD,-32*amount);
+            case FAULT: return shift(shift(p,FAULT_DAMAGE,48*amount),FAULT_SCAN,29*amount);
+            case STACK: return shift(shift(p,STACK_WIRE,44*amount),STACK_RETURN,32*amount);
+            case ERRANT: return shift(shift(p,MUTATION,50*amount),CROSSWIRE,-36*amount);
+            case WAVE_GEOMETRY: return shift(shift(p,FOLD_DEPTH,50*amount),MESH,-36*amount);
             case SAMPLE:
                 return shift(shift(p, POSITION, 20 * amount), FIELD, -30 * amount);
             case GRAINS:

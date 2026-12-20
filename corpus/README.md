@@ -1,6 +1,6 @@
 # s3g SLAB Corpus
 
-A dual-screen sample instrument for the AYN Thor, based on the controls and layout of s3g ROUT. Eight independent banks each provide six gesture paths. Assign a bank to **TIME**, **SPECTRAL**, or **MIDI CC**.
+A dual-screen sample and synthesis instrument for the AYN Thor, based on the controls and layout of s3g ROUT. Eight independent banks each provide six gesture paths. Assign a bank to **TIME**, **SPECTRAL**, **SYNTH** or **MIDI CC**.
 
 1. Open **BANK**, select a bank, and choose **TIME** or **SPECTRAL**.
 2. On **SOUND**, load one or more WAVs together, or choose a folder. SLAB reads existing WAV cue markers and uses Thru's Material analysis with FluCoMa to find slices and rank similar fragments.
@@ -27,6 +27,10 @@ Move or resize regions with **MOVE CELLS**. The Field shades its cells using the
 ## Cell transitions
 
 Open **SOUND → EDIT → engine tab → SOURCE** for the selected path. **CELL FADE** sets the transition between playable cells. **AUTO** uses the selected engine's usual handoff. Set **1–500 ms** to adjust the handoff. TIME engines can overlap sample readers. In SPECTR, active grains finish as new grains begin on the next plate. Short one-shots can finish before that time. **JOIN** still applies when you leave a playable cell for a rest or lift off.
+
+## SYNTH engines
+
+Choose **BANK → SYNTH** to play the diamond field from an empty bank. Crossing a diamond starts a fresh amp and filter envelope while the previous note releases. Try Soft lineage or Suspended mesh for overlapping notes on a drawn path. Select a path and open **SOUND → BROWSE** for Errant, Wave Geometry, LF Synth, Fault or Stack. Each path can play single strikes, pulses or overlapping grains. Set tuning under **SOUND → PITCH**. Open **SOUND → SIEVE** or **SOUND → DRIFT** in any audio bank. Use **SOUND → FIELD → LOAD WAVS** to guide the families by their measured sound, or **SOUND → FIELD → PRINT TO MATERIAL** to save the selected timbres as stereo plates. See the [engine controls](../docs/sound.html#synth).
 
 ## TIME engines
 

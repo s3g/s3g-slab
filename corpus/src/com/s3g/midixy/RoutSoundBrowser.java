@@ -163,7 +163,7 @@ final class RoutSoundBrowser extends LinearLayout {
         engineChoices = new LinearLayout(owner);
         engineChoices.setOrientation(VERTICAL);
         addView(engineChoices, new LayoutParams(-1, 0, 1));
-        String domain = corpus() ? material.spectralMode ? "SPECTRAL" : "TIME" : "SYNTH";
+        String domain = corpus() ? GestureActivity.sampleMode(material) : "SYNTH";
         engineChoices.addView(text(domain, 12, DIM), new LayoutParams(-1, dp(26)));
         for (int row = 0; row < engineRows; row++) {
             LinearLayout choices = horizontal(engineChoices, dp(42));
@@ -206,7 +206,7 @@ final class RoutSoundBrowser extends LinearLayout {
     }
 
     void startPreview() {
-        if (auto && (!corpus() || material.corpus != null)) preview();
+        if (auto && (!corpus() || material.field() != null)) preview();
     }
 
     private void refreshOptions() {
@@ -241,9 +241,12 @@ final class RoutSoundBrowser extends LinearLayout {
 
     void refreshMaterial() {
         if (!corpus()) return;
-        String name = material.materialName.isEmpty() ? "LOAD WAVS OR A FOLDER TO AUDITION" : material.materialName;
+        String name = material.generatedMode
+                ? SlabSynthAtlas.field()==null ? "PREPARING SYNTH FIELD" : material.materialName.isEmpty()
+                        ? "GENERATED FIELD" : "FIELD  /  " + material.materialName
+                : material.materialName.isEmpty() ? "LOAD WAVS OR A FOLDER TO AUDITION" : material.materialName;
         if (!TextUtils.equals(source.getText(), name)) source.setText(name);
-        audition.setEnabled(material.corpus != null);
+        audition.setEnabled(material.field() != null && (!material.generatedMode || SlabSynthAtlas.field()!=null));
     }
 
     private void render() {
@@ -338,7 +341,7 @@ final class RoutSoundBrowser extends LinearLayout {
     private void preview() {
         if (optionCount() == 0) return;
         if (corpus()) {
-            if (material.corpus != null) owner.auditionMaterial(corpusOptions.get(selected).patch);
+            if (material.field() != null) owner.auditionMaterial(corpusOptions.get(selected).patch);
             return;
         }
         RoutDrumPresets.Preset preset = options.get(selected);

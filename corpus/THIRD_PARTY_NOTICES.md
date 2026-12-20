@@ -10,3 +10,5 @@ NOUT's ROUT-derived interface, gesture transport, MIDI routing, scenes, and mix 
 - SLAB’s reverb, stereo rotary cabinet and aligned tape processor adapt s3g Thru DSP under the [BSD 3-Clause License](assets/licenses/Thru-Reverb-LICENSE.txt). The ROUT-derived synthesis sources retain their Thru notices.
 - Stochastic Mutate adapts the breakpoint deformation and level-responsive evolution in s3g Thru under its [BSD 3-Clause License](native/thru/LICENSE).
 - The APK includes the Android NDK toolchain notice when present in the installed NDK.
+
+- SYNTH source fragments are rendered by the s3g-dsp Processor Errant, Wave Geometry, Low Frequency Synth, Fault (PSD Raw Field) and Processor Stack cores. Their [BSD 3-Clause notice](assets/licenses/s3g-dsp-BSD-3-Clause.txt) ships with SLAB.

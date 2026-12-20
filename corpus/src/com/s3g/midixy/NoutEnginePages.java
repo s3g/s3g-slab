@@ -39,7 +39,10 @@ final class NoutEnginePages {
     private static final LowRange PULSE_DENSITY = new LowRange(DENSITY);
     private static final LowRange PULSE_SIZE = new LowRange(SIZE);
 
+    private static final LowRange LF_RATE = new LowRange(LF_MOTION_RATE);
+
     static LowRange lowRange(Engine engine, int parameter) {
+        if (engine == Engine.LF_SYNTH && parameter == LF_MOTION_RATE) return LF_RATE;
         if (engine != Engine.PULSAR) return null;
         switch (parameter) {
             case PULSE_RATE: return PULSE_SPEED;
@@ -86,8 +89,25 @@ final class NoutEnginePages {
         return Math.max(low, Math.min(high, low + position));
     }
 
+    private static Page[] synthPages(Engine engine,Page voice) {
+        boolean hasEntry=engine==Engine.ERRANT || engine==Engine.WAVE_GEOMETRY;
+        int first=engine.sourceControl;
+        Page source=hasEntry ? new Page("SOURCE",first,first+1)
+                : new Page("SOURCE",first,first+1,first+2,first+3);
+        return new Page[]{voice, source, engine.ladder ? new Page("LADDER",LINE_TONE,LINE_RESONANCE,LINE_DRIVE,LINE_WIDTH)
+                    : new Page("WAVESHAPE",GEO_HOLD,GEO_EDGE,GEO_RECTIFY,GEO_BITS),
+                new Page("FAMILY",VISIT,FAMILY_REACH,HOLD_FAMILY,SEED),
+                hasEntry ? new Page("FRAGMENTS",SIZE,DENSITY,WINDOW,GRAIN_OVERLAP,PITCH,CELL_FADE)
+                        : new Page("FRAGMENTS",SIZE,DENSITY,WINDOW,GRAIN_OVERLAP,PITCH,CELL_FADE,ENTRY)};
+    }
+
     static Page[] forEngine(Engine engine) {
         switch (engine) {
+            case ERRANT: return synthPages(engine,new Page("LINEAGE",ANCESTRY,MUTATION,CROSSWIRE,ENTRY));
+            case WAVE_GEOMETRY: return synthPages(engine,new Page("MESH",EXCITER,FOLD_DEPTH,MESH,ENTRY));
+            case LF_SYNTH: return synthPages(engine,new Page("MEMBRANE",LF_LOAD,LF_COUPLE,LF_TEAR,LF_FOCUS));
+            case FAULT: return synthPages(engine,new Page("RECEIVER",FAULT_SCAN,FAULT_DAMAGE,FAULT_RECEIVER,FAULT_AC));
+            case STACK: return synthPages(engine,new Page("RIG",STACK_WIRE,STACK_AMP,STACK_RETURN,STACK_AIR));
             case SAMPLE: return new Page[]{
                     new Page("PLAY", PLAY, VARIATION, PITCH, JOIN),
                     new Page("SOURCE", CELL_FADE, SPREAD, POSITION, FIELD)};
@@ -134,12 +154,18 @@ final class NoutEnginePages {
     private static Page pointSource() { return new Page("GRAINS", POSITION, PITCH, DENSITY, SIZE, POINT_WINDOW, GRAIN_OVERLAP); }
     static boolean automatic(NoutSamplePatch patch, int parameter) {
         if (patch.values[GRAIN_OVERLAP] == 0) return false;
+        if (patch.engine.generated()) return parameter == SIZE && patch.values[VISIT] == 2;
         if (patch.engine == Engine.GRAINS || patch.engine.points()) return parameter == SIZE;
         return patch.engine == Engine.MOTION && patch.values[PACKET] != 0
                 && (parameter == MOTION_SPAN || parameter == PACKET_DUTY);
     }
 
     static boolean visible(NoutSamplePatch patch, int parameter) {
+        if (patch.engine.generated()) {
+            if (parameter == DENSITY) return patch.values[VISIT] != 0;
+            if (parameter == GRAIN_OVERLAP) return patch.values[VISIT] == 2;
+            if (parameter == FAMILY_REACH) return patch.values[VISIT] != 0 && patch.values[HOLD_FAMILY] == 0;
+        }
         switch (parameter) {
             case MUTATE_ORIGIN: case EVOLVE: case LISTEN: return patch.mutates();
             case PARTNER: return patch.usesPartner();

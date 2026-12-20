@@ -2,7 +2,7 @@ package com.s3g.midixy;
 
 import java.util.Arrays;
 
-/** One stereo-linked gain for the spectral contribution to the dry mix and its sends. */
+/** One stereo-linked gain for one group’s contribution to the dry mix and its sends. */
 final class SlabSpectralPeaks {
     private final float[] left = new float[RoutPercussionMix.BLOCK], right = left.clone();
     final float[] gain = left.clone();

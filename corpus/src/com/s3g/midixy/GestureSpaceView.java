@@ -95,7 +95,7 @@ final class GestureSpaceView extends View {
         viewScale = Math.min(getWidth(), getHeight()) * (perc || synth ? .54f : .62f) * zoom;
         viewCenterY = getHeight() * (perc || synth ? .5f : .54f);
         if (perc) drawPercussion(canvas);
-        else if (pitches && engine.synth.corpus != null) drawTerrain(canvas);
+        else if (pitches && engine.synth.field() != null) drawTerrain(canvas);
         else if (synth) {
             if (pitches) terrain.update(engine.synth);
             drawSynthFloor(canvas);
@@ -207,7 +207,7 @@ final class GestureSpaceView extends View {
         for (int i = 0; i < geometry.size; i++) {
             int cell = geometry.cells[i];
             if (!geometry.contains(cell)) continue;
-            boolean rest = synth.corpus == null || !synth.corpus.populated(cell);
+            boolean rest = synth.field() == null || synth.note(cell) == RoutSynth.REST;
             boolean active = !rest && sounding[cell];
             region.rewind();
             for (int v = 0; v < geometry.count[cell]; v++) {
@@ -215,7 +215,7 @@ final class GestureSpaceView extends View {
             }
             region.close();
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(active ? (synth.spectralMode ? 0xff5c4a71 : 0xff435548) : rest ? 0xff1a2226 : synth.corpus.shade(cell, synth.materialSort, synth.spectralMode));
+            paint.setColor(active ? (synth.spectralMode ? 0xff5c4a71 : 0xff435548) : rest ? 0xff1a2226 : synth.field().shade(cell, synth.materialSort, synth.spectralMode));
             canvas.drawPath(region, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(active ? 1.2f : .75f));

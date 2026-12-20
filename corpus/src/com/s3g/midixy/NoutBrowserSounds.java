@@ -20,6 +20,7 @@ final class NoutBrowserSounds {
     }
 
     static Engine[] engines(boolean spectralBank, Engine assigned) {
+        if (assigned.generated()) return GENERATED;
         if (spectralBank) return SPECTRAL;
         assigned = assigned.supported();
         Engine[] choices = TIME;
@@ -47,6 +48,46 @@ final class NoutBrowserSounds {
         if (engine == Engine.GRAINS || engine == Engine.WEAVE) {
             choices.add(new Sound("Border weave", "Alternating cells · adjacent plate", defaults.with(ORIGIN, 4)
                     .with(PARTNER, -1).with(SPREAD, 50)));
+        }
+        if (engine == Engine.ERRANT) {
+            choices.add(new Sound("Soft lineage", "Overlapping cloud · rounded attack and 180 ms release",
+                    generatedCloud(defaults)));
+            choices.add(new Sound("Parent pulse", "Held lineage · grounded, repeating pulses",
+                    defaults.with(VISIT,1).with(HOLD_FAMILY,1).with(ANCESTRY,96).with(MUTATION,8)));
+            choices.add(new Sound("Crossed wires", "Overlapping descendants with deep crosswire",
+                    defaults.with(VISIT,2).with(DENSITY,19).with(CROSSWIRE,90).with(MUTATION,84)));
+        }
+        if (engine == Engine.WAVE_GEOMETRY) {
+            choices.add(new Sound("Suspended mesh", "Sustained mesh · 300 ms release across plates",
+                    generatedCloud(defaults).with(EXCITER,15).with(MESH,70)));
+            choices.add(new Sound("Porcelain strike", "One exciter strike in a resonant mesh",
+                    defaults.with(VISIT,0).with(EXCITER,100).with(MESH,95).with(SIZE,205)));
+            choices.add(new Sound("Fold lattice", "Layered oscillator fragments with a folded edge",
+                    defaults.with(VISIT,2).with(EXCITER,0).with(FOLD_DEPTH,95).with(DENSITY,15)));
+        }
+        if (engine == Engine.LF_SYNTH) {
+            choices.add(new Sound("Weighted skin","Low body · narrow bass · long release",generatedCloud(defaults)
+                    .with(LF_LOAD,94).with(LF_COUPLE,22).with(LF_FOCUS,75)));
+            choices.add(new Sound("Buckled rim","Coupled upper modes · driven pulse",defaults.with(VISIT,1)
+                    .with(LF_COUPLE,88).with(LF_TEAR,82).with(DENSITY,9)));
+            choices.add(new Sound("Felt pulse","Center strike · damped skin · slow amplitude motion",generatedCloud(defaults)
+                    .with(LF_STRIKE,1).with(LF_DAMP,2).with(LF_TEAR,0).with(LF_MOTION_RATE,145).with(LF_MOTION_DEPTH,65)));
+        }
+        if (engine == Engine.FAULT) {
+            choices.add(new Sound("Carrier bed","Receiver body · slow scan",generatedCloud(defaults)
+                    .with(FAULT_RECEIVER,95).with(FAULT_DAMAGE,8).with(FAULT_SCAN,16)));
+            choices.add(new Sound("Packet rain","Fast scan · damaged codec · short pulses",defaults.with(VISIT,1)
+                    .with(FAULT_SCAN,91).with(FAULT_DAMAGE,92).with(FAULT_RECEIVER,16).with(FAULT_AC,60).with(SIZE,27).with(DENSITY,18)));
+            choices.add(new Sound("CVSD receiver","CVSD field · bass fuzz · metallic edge",generatedCloud(defaults)
+                    .with(FAULT_CODEC,2).with(FAULT_FUZZ,48).with(FAULT_METAL,60)));
+        }
+        if (engine == Engine.STACK) {
+            choices.add(new Sound("Close pick","Damped string · short strike",defaults.with(VISIT,0)
+                    .with(STACK_WIRE,21).with(STACK_AMP,24).with(STACK_RETURN,12).with(SIZE,186)));
+            choices.add(new Sound("Leaning rig","Coupled cabinets · ringing cloud",generatedCloud(defaults)
+                    .with(STACK_RETURN,94).with(STACK_WIRE,78).with(STACK_AMP,75)));
+            choices.add(new Sound("Sagging lead","Lead player · high harmonics · yielding supply",generatedCloud(defaults)
+                    .with(STACK_PLAYER,3).with(STACK_HARMONIC,2).with(STACK_SAG,68).with(STACK_CONE,34)));
         }
         if (engine == Engine.SEAM) choices.add(new Sound("Porcelain seam", "Close matches ring at the shared edge",
                 defaults.with(TOLERANCE,95).with(PAIR_PULL,75).with(DRY_FLOOR,12)));
@@ -82,6 +123,12 @@ final class NoutBrowserSounds {
         if (engine == Engine.FORMANT) choices.add(new Sound("Tuned throat", "C4 attraction · sub emphasis",
                 defaults.with(EPOCH_TUNE,80).with(EPOCH_SUB,45).with(PERIOD_SMOOTH,35)));
         return choices;
+    }
+
+    private static NoutSamplePatch generatedCloud(NoutSamplePatch path) {
+        NoutSamplePatch factory=NoutSamplePatch.defaults(path.engine);
+        for(int id=AMP_ATTACK;id<=AMP_CURVE;id++) path=path.with(id,factory.values[id]);
+        return path;
     }
 
     private static int modeControl(Engine engine) {

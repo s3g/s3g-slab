@@ -28,7 +28,7 @@ final class SlabVoiceLevels {
     void drive(int slot, int path, SlabDrift drift, RoutSynth synth) {
         if (System.nanoTime() - blockTime > 150_000_000L) return;
         int value = slots.get(slot), cell = (value >>> 16) - 1;
-        if (value != 0 && synth.corpus.populated(cell)) {
+        if (value != 0 && synth.field().populated(cell)) {
             drift.drive(path, cell, (value & 65535) / 65535f, synth.geometry);
         }
     }

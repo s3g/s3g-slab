@@ -47,6 +47,7 @@ abstract class RoutClipboard {
         boolean canPaste(GestureEngine bank) {
             if (!melodic) return bank.percussionMode();
             if (!bank.synthMode()) return false;
+            if (bank.synth.generatedMode || sample.engine.generated()) return bank.synth.generatedMode && sample.engine.generated();
             if (bank.synth.spectralMode) return spectral;
             // Legacy Time banks can have both kinds of sound until their migrated paths are replaced.
             return !spectral || bank.synth.migratedSpectralPaths != 0;

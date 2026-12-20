@@ -91,17 +91,22 @@ final class SlabSieveLayout {
     }
 
     float transmission(float x, float y, float radius) {
+        return transmission(x,y,radius,SlabScreen.Amp.DEFAULT);
+    }
+
+    float transmission(float x, float y, float radius, SlabScreen.Amp amp) {
+        if (amp.porosity==100) return 1;
         x = Mesh.wrap(x, mesh.halfW);
         y = Mesh.wrap(y, mesh.halfH);
         int cell = mesh.nearest(x, y);
-        if (!open(cell)) return 0;
+        if (!open(cell)) return amp.outsideGain();
         float dx = Mesh.delta(x - mesh.x[cell], mesh.halfW);
         float dy = Mesh.delta(y - mesh.y[cell], mesh.halfH);
         float scale = scale(cell, radius);
         float fraction = 0;
         float[] nx = mesh.edgeX[cell], ny = mesh.edgeY[cell];
         for (int i = 0; i < nx.length; i++) fraction = Math.max(fraction, dx * nx[i] + dy * ny[i]);
-        return SlabScreen.feather(fraction * fraction / (scale * scale));
+        return amp.gain(fraction / scale);
     }
 
     static final class Mesh {

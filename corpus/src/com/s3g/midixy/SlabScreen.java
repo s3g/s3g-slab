@@ -12,6 +12,77 @@ final class SlabScreen {
         final String label;
         Response(String label) { this.label = label; }
     }
+    enum Curve { SOFT, LIN, LOG }
+
+    /** Spatial gain through a single opening. The stock profile is the original 25% feather. */
+    static final class Amp {
+        static final Amp DEFAULT = new Amp(0, 25, Curve.SOFT, false);
+        private static final float[] LOG_GAIN = new float[257];
+        static {
+            for (int i=0; i<LOG_GAIN.length; i++)
+                LOG_GAIN[i]=(float)(Math.expm1(Math.log(101)*i/256.0)/100);
+        }
+        final int porosity, fadeWidth;
+        private final float floor;
+        final Curve curve;
+        final boolean dip;
+        private final float core, inverseWidth, inverseSoftWidth;
+        Amp(int porosity, int fadeWidth, Curve curve, boolean dip) {
+            this.porosity=porosity;
+            this.fadeWidth=fadeWidth;
+            floor=porosity/100f;
+            this.curve=curve;
+            this.dip=dip;
+            core=1-fadeWidth/100f;
+            inverseWidth=fadeWidth==0 ? 0 : 100f/fadeWidth;
+            inverseSoftWidth=fadeWidth==0 ? 0 : 1/(1-core*core);
+        }
+        boolean same(Amp other) {
+            return porosity==other.porosity && fadeWidth==other.fadeWidth && curve==other.curve && dip==other.dip;
+        }
+        float outsideGain() { return dip ? 1 : floor; }
+        float gain(float distance) {
+            return floor+(1-floor)*spatialGain(distance);
+        }
+        private float spatialGain(float distance) {
+            if (distance>=1) return dip ? 1 : 0;
+            if (distance<=core) return dip ? 0 : 1;
+            float t;
+            if (curve==Curve.SOFT) {
+                t=(1-distance*distance)*inverseSoftWidth;
+                t=t*t*(3-2*t);
+            } else t=(1-distance)*inverseWidth;
+            t=Math.max(0, Math.min(1, dip ? 1-t : t));
+            if (curve!=Curve.LOG) return t;
+            float index=t*256;
+            int i=Math.min(255,(int)index);
+            return LOG_GAIN[i]+(index-i)*(LOG_GAIN[i+1]-LOG_GAIN[i]);
+        }
+        float halfLevelRadius() {
+            float lo=core, hi=1;
+            for (int i=0;i<14;i++) {
+                float mid=(lo+hi)*.5f;
+                if ((spatialGain(mid)>.5f) != dip) lo=mid; else hi=mid;
+            }
+            return (lo+hi)*.5f;
+        }
+    }
+    Amp amp=Amp.DEFAULT;
+    private Amp activeAmp() { return response==Response.AMP ? amp : Amp.DEFAULT; }
+    void writeAmp(DataOutputStream out, boolean storePorosity) throws IOException {
+        // Version 62 called the edge width “Porosity”.
+        out.writeByte(amp.fadeWidth);
+        out.writeByte(amp.curve.ordinal());
+        out.writeBoolean(amp.dip);
+        if (storePorosity) out.writeByte(amp.porosity);
+    }
+    void readAmp(DataInputStream in, boolean hasPorosity) throws IOException {
+        int width=in.readUnsignedByte(), curve=in.readUnsignedByte(), dip=in.readUnsignedByte();
+        int porosity=hasPorosity ? in.readUnsignedByte() : 0;
+        if (width>100 || porosity>100 || curve>=Curve.values().length || dip>1) throw new IOException("Invalid amp sieve");
+        amp=new Amp(porosity,width,Curve.values()[curve],dip==1);
+    }
+
     static final int DEFAULT_CUTOFF = 53;
     Response response = Response.AMP;
     int cutoff = DEFAULT_CUTOFF;
@@ -66,7 +137,7 @@ final class SlabScreen {
 
     float at(float fieldX, float fieldY, float aspect) {
         float x = localX(fieldX, fieldY, aspect), y = localY(fieldX, fieldY, aspect);
-        return layout.transmission(x, y, radius());
+        return layout.transmission(x, y, radius(), activeAmp());
     }
 
     void place(float x, float y, float degrees) {
@@ -84,18 +155,14 @@ final class SlabScreen {
     float localX(float x, float y, float aspect) { return cosine * (x-centerX)*aspect + sine * (y-centerY); }
     float localY(float x, float y, float aspect) { return -sine * (x-centerX)*aspect + cosine * (y-centerY); }
 
-    static float feather(float normalizedDistanceSquared) {
-        float gain = Math.min(1, Math.max(0, (1 - normalizedDistanceSquared) / .4375f));
-        return gain*gain*(3 - 2*gain);
-    }
-
     boolean atDefault() {
-        return !hasResponseSettings() && !enabled && centerX == .5f && centerY == .5f && angle == 0 && opening == DEFAULT_OPENING && !configured();
+        return amp.same(Amp.DEFAULT) && !hasResponseSettings() && !enabled && centerX == .5f && centerY == .5f && angle == 0 && opening == DEFAULT_OPENING && !configured();
     }
 
     void copyFrom(SlabScreen source) {
         System.arraycopy(source.edits, 0, edits, 0, edits.length);
         select(source.spacing);
+        amp = source.amp;
         response = source.response;
         cutoff = source.cutoff; amount = source.amount; shape = source.shape;
         enabled = source.enabled;
@@ -108,7 +175,7 @@ final class SlabScreen {
         for (int i = 0; i < edits.length; i++) {
             if (edits[i] != other.edits[i] && (edits[i] == null || !edits[i].same(other.edits[i]))) return false;
         }
-        return response == other.response && cutoff == other.cutoff && amount == other.amount && shape == other.shape && enabled == other.enabled && opening == other.opening && centerX == other.centerX
+        return amp.same(other.amp) && response == other.response && cutoff == other.cutoff && amount == other.amount && shape == other.shape && enabled == other.enabled && opening == other.opening && centerX == other.centerX
                 && centerY == other.centerY && angle == other.angle;
     }
 
@@ -185,6 +252,7 @@ final class SlabScreen {
         final float x, y, radius;
         final long articulation;
         final SlabSieveLayout layout;
+        final Amp amp;
         final Response response;
         final int cutoff, amount, shape;
         Contact(float x, float y, float radius, long articulation, SlabSieveLayout layout) {
@@ -194,6 +262,11 @@ final class SlabScreen {
             this(x,y,radius,articulation,layout,response,cutoff,50,50);
         }
         Contact(float x, float y, float radius, long articulation, SlabSieveLayout layout, Response response, int cutoff, int amount, int shape) {
+            this(x,y,radius,articulation,layout,response,cutoff,amount,shape,Amp.DEFAULT);
+        }
+        Contact(float x, float y, float radius, long articulation, SlabSieveLayout layout,
+                Response response, int cutoff, int amount, int shape, Amp amp) {
+            this.amp = amp;
             this.amount = amount; this.shape = shape;
             this.response = response;
             this.cutoff = cutoff;
@@ -209,9 +282,9 @@ final class SlabScreen {
         if (!enabled) return null;
         float u = localX(x,y,aspect), v = localY(x,y,aspect), r = radius();
         if (previous != null && previous.x == u && previous.y == v && previous.radius == r
-                && previous.response == response && previous.cutoff == cutoff && previous.amount == amount && previous.shape == shape
+                && previous.amp == activeAmp() && previous.response == response && previous.cutoff == cutoff && previous.amount == amount && previous.shape == shape
                 && previous.articulation == articulation && previous.layout == layout) return previous;
-        return new Contact(u, v, r, articulation, layout, response, cutoff, amount, shape);
+        return new Contact(u, v, r, articulation, layout, response, cutoff, amount, shape, activeAmp());
     }
 
     /** Audio-thread trajectory between UI positions. Both heads of a border blend read the same envelope. */
@@ -231,7 +304,7 @@ final class SlabScreen {
         }
 
         private float transmissionAt(Contact contact) {
-            return contact.layout.transmission(x, y, radius);
+            return contact.layout.transmission(x, y, radius, contact.amp);
         }
 
         void idle() { fresh = true; }

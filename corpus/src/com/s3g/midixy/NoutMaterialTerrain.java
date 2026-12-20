@@ -12,10 +12,10 @@ final class NoutMaterialTerrain {
     void update(RoutSynth synth) {
         synth.geometry.updateSites(synth);
         RoutSynthGeometry next = synth.geometry;
-        if (geometry == next && revision == next.revision && corpus == synth.corpus && sort == synth.materialSort) return;
+        if (geometry == next && revision == next.revision && corpus == synth.field() && sort == synth.materialSort) return;
         geometry = next;
         revision = next.revision;
-        corpus = synth.corpus;
+        corpus = synth.field();
         sort = synth.materialSort;
         if (corpus == null) {
             java.util.Arrays.fill(levels, 0);

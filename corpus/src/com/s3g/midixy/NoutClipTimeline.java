@@ -207,7 +207,7 @@ final class NoutClipTimeline extends LinearLayout {
             canvas.drawCircle(x, valueY(current), dp(3.5f), paint);
             if (displayed != value) {
                 displayed = value;
-                if (key < NoutParameterClip.MIX_BASE) displayText = GestureActivity.sampleParameterLabel(parameter, value);
+                if (key < NoutParameterClip.MIX_BASE) displayText = GestureActivity.sampleParameterLabel(material.samplePatch(path).engine,parameter,value);
                 else if (parameter == RoutSynth.Mix.PAN.ordinal()) displayText = GestureActivity.panLabel(100 + value);
                 else displayText = value + "%";
             }

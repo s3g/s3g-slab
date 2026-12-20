@@ -5,7 +5,7 @@ For shared Thor controls, layout measurements and on-device comparison checks, s
 ## Build Corpus for the AYN Thor
 
 Use Bash, Zsh, JDK 17, Android SDK Platform 34, Build Tools 34.0.0, NDK
-30.0.16248370, and `zip`. Set `ANDROID_SDK_ROOT` if the SDK is outside its
+30.0.16248370, a host C++17 compiler and `zip`. The build renders the five factory synth sources using `CXX_FOR_BUILD` (default `c++`). Set `ANDROID_SDK_ROOT` if the SDK is outside its
 default location. FluCoMa and Eigen headers are included in `corpus/third_party`.
 
 Run `./scripts/build.sh` from the repository root. It builds the same Corpus APK

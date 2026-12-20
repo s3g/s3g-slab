@@ -6,6 +6,7 @@ import java.util.function.IntConsumer;
 
 /** Offline transforms of fixed plate spans. A finished field is immutable. */
 final class NoutTransform {
+    static { System.loadLibrary("nout_material"); }
     static final int PVOC = 0, SINE = 1, CONVOLVE = 2, BREED = 3, LEARN = 4, SELFSIM = 5;
     static final String[] METHODS = {"Resynth · PVOC", "Resynth · Sine", "Convolve", "Generate · Breed", "Generate · Learn", "Selfsim"};
     static final int RATE = NoutCorpus.RATE;

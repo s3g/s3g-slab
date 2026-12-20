@@ -71,13 +71,16 @@ final class RoutSynth {
         updateMix();
     }
 
-    boolean enabled, keyboard, spectralMode;
+    boolean enabled, keyboard, spectralMode, generatedMode;
     int migratedSpectralPaths;
     String materialId = "", materialName = "";
     int materialSort;
     boolean blendCrossings;
     NoutAnalysis analysis = NoutAnalysis.DEFAULT;
     NoutCorpus corpus;
+    NoutCorpus field() {
+        return generatedMode && materialId.isEmpty() && corpus == null ? SlabSynthAtlas.field() : corpus;
+    }
     final NoutClipBank clips = new NoutClipBank();
     long clipStart;
     private long clipPause = -1;
@@ -111,8 +114,8 @@ final class RoutSynth {
         return clips.playing ? clips.current().target(NoutParameterClip.mixKey(path, control), tick, base) : base;
     }
 
-    final int[] assignedSounds = new int[2]; // One bit per path, separately for Time and Spectral.
-    final NoutSamplePatch[][] samplePatches = new NoutSamplePatch[2][GestureEngine.LANES];
+    final int[] assignedSounds = new int[3]; // One bit per path and sound domain.
+    final NoutSamplePatch[][] samplePatches = new NoutSamplePatch[3][GestureEngine.LANES];
     private final NoutSamplePatch[] automated = new NoutSamplePatch[GestureEngine.LANES];
     private final NoutParameterClip[] activeClips = new NoutParameterClip[GestureEngine.LANES];
     private final long[] automationTime = new long[GestureEngine.LANES], automationStart = new long[GestureEngine.LANES];
@@ -122,10 +125,10 @@ final class RoutSynth {
         return spectralMode || (migratedSpectralPaths & 1 << lane) != 0;
     }
 
-    NoutSamplePatch samplePatch(int lane) { return samplePatches[spectralPath(lane) ? 1 : 0][lane]; }
+    NoutSamplePatch samplePatch(int lane) { return samplePatches[generatedMode ? 2 : spectralPath(lane) ? 1 : 0][lane]; }
 
     void setSamplePatch(int lane, NoutSamplePatch patch) {
-        int domain = patch.engine.points() ? 1 : 0;
+        int domain = patch.engine.generated() ? 2 : patch.engine.points() ? 1 : 0;
         assignedSounds[domain] |= 1 << lane;
         samplePatches[domain][lane] = patch;
         if (!spectralMode && patch.engine.points()) migratedSpectralPaths |= 1 << lane;
@@ -133,7 +136,7 @@ final class RoutSynth {
     }
 
     boolean soundAssigned(int path) {
-        return (assignedSounds[spectralPath(path) ? 1 : 0] & (1 << path)) != 0;
+        return (assignedSounds[generatedMode ? 2 : spectralPath(path) ? 1 : 0] & (1 << path)) != 0;
     }
 
     void inferLegacyAssignments() {
@@ -216,7 +219,7 @@ final class RoutSynth {
     }
 
     private boolean sameMaterial(RoutSynth other) {
-        if (!Arrays.equals(assignedSounds, other.assignedSounds) || !screen.same(other.screen) || !drift.same(other.drift) || spectralMode != other.spectralMode || migratedSpectralPaths != other.migratedSpectralPaths
+        if (!Arrays.equals(assignedSounds, other.assignedSounds) || !screen.same(other.screen) || !drift.same(other.drift) || generatedMode != other.generatedMode || spectralMode != other.spectralMode || migratedSpectralPaths != other.migratedSpectralPaths
                 || !analysis.same(other.analysis) || blendCrossings != other.blendCrossings || materialSort != other.materialSort || !materialId.equals(other.materialId)
                 || !materialName.equals(other.materialName) || !clips.same(other.clips)) return false;
         for (int mode = 0; mode < samplePatches.length; mode++) {
@@ -226,6 +229,39 @@ final class RoutSynth {
         }
         return true;
     }
+    boolean scaleField = true;
+    final java.util.BitSet synthRests = new java.util.BitSet(NoutCorpus.ZONES);
+
+    boolean restCell(int cell) {
+        return generatedMode && cell >= 0 && synthRests.get(cell);
+    }
+
+    // Note events retain their plate ID. Only the synthesis reader is transposed.
+    int fieldPitch(int cell) {
+        if (!generatedMode || !scaleField || cell < 0 || cell >= regionCount()) return -1;
+        int count = regionCount();
+        int order = corpus == null && field() != null ? SlabSynthAtlas.fieldSlot(cell) : cell;
+        int[] intervals = INTERVALS[scale];
+        int degree = Math.round(order * (octaves * intervals.length - 1f) / Math.max(1, count - 1));
+        return (octave + 1 + degree / intervals.length) * 12 + root + intervals[degree % intervals.length];
+    }
+
+    boolean toggleSynthRest(int cell) {
+        NoutCorpus source = field();
+        if (!generatedMode || source == null || !source.populated(cell)) return false;
+        if (!synthRests.get(cell)) {
+            boolean another = false;
+            for (int i=0; i<source.cells; i++) {
+                if (i != cell && source.populated(i) && !synthRests.get(i)) { another = true; break; }
+            }
+            if (!another) return false;
+        }
+        synthRests.flip(cell);
+        for (int i=0;i<GestureEngine.LANES;i++) drift.release(i);
+        geometryRevision++;
+        return true;
+    }
+
     int nextKeyPath = -1;
     final int[] grids = new int[GestureEngine.LANES];
     int root, scale = 2, octave = 3, octaves = MAX_OCTAVES;
@@ -234,6 +270,7 @@ final class RoutSynth {
 
     RoutSynth() {
         Arrays.fill(samplePatches[0], NoutSamplePatch.SAMPLE);
+        Arrays.fill(samplePatches[2], NoutSamplePatch.ERRANT);
         Arrays.fill(samplePatches[1], NoutSamplePatch.STIPPLE);
         java.util.Arrays.fill(cellX, DEFAULT_SITE);
         java.util.Arrays.fill(cellY, DEFAULT_SITE);
@@ -250,6 +287,7 @@ final class RoutSynth {
 
     boolean sameSettings(RoutSynth other) {
         return other != null && sameMaterial(other) && enabled == other.enabled && keyboard == other.keyboard
+                && scaleField == other.scaleField && synthRests.equals(other.synthRests)
                 && root == other.root && scale == other.scale && octave == other.octave && octaves == other.octaves
                 && output == other.output && bankLevel == other.bankLevel && muteMask == other.muteMask
                 && soloMask == other.soloMask && Arrays.equals(grids, other.grids)
@@ -265,6 +303,7 @@ final class RoutSynth {
         drift.copyFrom(source.drift);
         screen.copyFrom(source.screen);
         enabled = source.enabled;
+        generatedMode = source.generatedMode;
         spectralMode = source.spectralMode;
         migratedSpectralPaths = source.migratedSpectralPaths;
         System.arraycopy(source.assignedSounds, 0, assignedSounds, 0, assignedSounds.length);
@@ -283,6 +322,9 @@ final class RoutSynth {
         effects = source.effects;
         System.arraycopy(source.ensembleSends, 0, ensembleSends, 0, ensembleSends.length);
         System.arraycopy(source.grids, 0, grids, 0, grids.length);
+        scaleField = source.scaleField;
+        synthRests.clear();
+        synthRests.or(source.synthRests);
         root = source.root;
         scale = source.scale;
         octave = source.octave;
@@ -375,17 +417,17 @@ final class RoutSynth {
         return samePitch && note != REST;
     }
 
-    int regionCount() { return corpus == null ? 32 : corpus.cells; }
-    boolean legacyField() { return corpus == null || corpus.legacy; }
+    int regionCount() { return field() == null ? 32 : field().cells; }
+    boolean legacyField() { return field() == null || field().legacy; }
     int rows() { return legacyField() ? 4 : Math.max(1, Math.round((float) Math.sqrt(regionCount() * .55))); }
     int note(int cell) {
-        return cell >= 0 && cell < regionCount() && (corpus == null || corpus.populated(cell)) ? FIRST_CELL + cell : REST;
+        return cell >= 0 && cell < regionCount() && !restCell(cell) && (field() == null || field().populated(cell)) ? FIRST_CELL + cell : REST;
     }
     String cellLabel(int cell) {
-        if (cell >= FIRST_REST || corpus != null && !corpus.fixedEdgeRests && !corpus.populated(cell))
+        if (cell >= FIRST_REST || restCell(cell) || field() != null && !field().fixedEdgeRests && !field().populated(cell))
             return "REST";
-        return corpus != null && corpus.populated(cell)
-                ? MATERIAL_LABELS[cell] : "—";
+        return field() != null && field().populated(cell)
+                ? (fieldPitch(cell) >= 0 ? name(fieldPitch(cell)) : MATERIAL_LABELS[cell]) : "—";
     }
     int maxOctave() { return 8 - octaves; }
 

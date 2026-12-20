@@ -12,6 +12,8 @@ final class SlabScreenOverlay {
     private final Paint haze = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int west = 1, east, south, north;
     private int size = -1, picked = -1;
+    private SlabScreen.Amp amp;
+    private final Path halfLevel = new Path(), tiledHalfLevel = new Path();
     private SlabSieveLayout map;
 
     SlabScreenOverlay() {
@@ -31,7 +33,9 @@ final class SlabScreenOverlay {
 
     private void update(SlabScreen screen, int selected) {
         SlabSieveLayout next = screen.layout();
-        if (map != next || size != screen.opening) {
+        SlabScreen.Amp profile=screen.response==SlabScreen.Response.AMP ? screen.amp : null;
+        if (map != next || size != screen.opening || amp != profile) {
+            amp=profile;
             if (map == null || map.mesh != next.mesh) {
                 cells.rewind();
                 for (int i = 0; i < next.mesh.count; i++) polygon(cells, next.mesh, i, 1);
@@ -43,8 +47,13 @@ final class SlabScreenOverlay {
             size = screen.opening;
             float radius = screen.radius();
             apertures.rewind();
+            halfLevel.rewind();
+            float halfRadius=amp!=null && amp.fadeWidth>0 && amp.porosity<100 ? amp.halfLevelRadius() : 0;
             for (int i = 0; i < map.mesh.count; i++) {
-                if (map.open(i)) polygon(apertures, map.mesh, i, map.scale(i, radius));
+                if (!map.open(i)) continue;
+                float extent=map.scale(i,radius);
+                polygon(apertures,map.mesh,i,extent);
+                if (halfRadius>0) polygon(halfLevel,map.mesh,i,extent*halfRadius);
             }
         }
         if (picked != selected) {
@@ -68,13 +77,15 @@ final class SlabScreenOverlay {
         south = bottom;
         north = top;
         veil.rewind();
-        veil.setFillType(Path.FillType.INVERSE_WINDING);
+        veil.setFillType(amp!=null && amp.dip ? Path.FillType.WINDING : Path.FillType.INVERSE_WINDING);
+        tiledHalfLevel.rewind();
         grid.rewind();
         focused.rewind();
         for (int row = bottom; row <= top; row++) {
             for (int col = left; col <= right; col++) {
                 veil.addPath(apertures, col * w, row * h);
                 if (picked >= 0) {
+                    tiledHalfLevel.addPath(halfLevel,col*w,row*h);
                     grid.addPath(cells, col * w, row * h);
                     focused.addPath(selection, col * w, row * h);
                 }
@@ -119,9 +130,13 @@ final class SlabScreenOverlay {
     }
 
     private void drawMask(Canvas canvas, float unit, boolean enabled) {
-        haze.setAlpha(enabled ? 102 : 42);
+        int opacity=enabled ? 102 : 42;
+        haze.setAlpha(amp==null ? opacity : Math.round(opacity*(100-amp.porosity)/100f));
         canvas.drawPath(veil, haze);
         if (picked < 0) return;
+        outline.setColor(0xff555555);
+        outline.setStrokeWidth(.75f * unit);
+        canvas.drawPath(tiledHalfLevel,outline);
         outline.setColor(0xff797979);
         outline.setStrokeWidth(.72f * unit);
         canvas.drawPath(grid, outline);

@@ -17,6 +17,7 @@ final class RoutSynthGeometry {
     private int scale = -1, octaves, sourceRevision;
     private NoutCorpus corpus;
     private float aspect, aspectSquared;
+    private boolean rhombic, hexagonal;
     final float[] spacing = new float[RoutSynth.FIELD_CELLS];
     final int[] neighbor = new int[RoutSynth.FIELD_CELLS];
     private final float[] homeX = new float[RoutSynth.FIELD_CELLS], homeY = new float[RoutSynth.FIELD_CELLS];
@@ -34,7 +35,8 @@ final class RoutSynthGeometry {
 
     void updateSites(RoutSynth synth) {
         boolean authored = scale != synth.scale || octaves != synth.octaves
-                || sourceRevision != synth.geometryRevision || aspect != synth.aspect || corpus != synth.corpus;
+                || sourceRevision != synth.geometryRevision || aspect != synth.aspect || corpus != synth.field()
+                || rhombic != synth.generatedMode || hexagonal != synth.spectralMode;
         if (!authored && driftRevision == synth.drift.revision) return;
         if (authored) buildHome(synth);
         for (int i = 0; i < size; i++) {
@@ -84,7 +86,9 @@ final class RoutSynthGeometry {
         scale = synth.scale;
         octaves = synth.octaves;
         sourceRevision = synth.geometryRevision;
-        corpus = synth.corpus;
+        corpus = synth.field();
+        rhombic = synth.generatedMode;
+        hexagonal = synth.spectralMode;
         aspect = synth.aspect;
         aspectSquared = aspect * aspect;
         size = 0;
@@ -94,7 +98,36 @@ final class RoutSynthGeometry {
 
         int rows = synth.rows();
         int regions = synth.regionCount();
-        for (int row = 0; row < rows; row++) {
+        if (rhombic || hexagonal) {
+            // Staggered rows form a rotated square lattice or triangular lattice in metric space.
+            float rowSpacing = rhombic ? .5f : (float)Math.sqrt(.75);
+            int columns = Math.max(1, Math.round((float)Math.sqrt(regions * aspect * rowSpacing)));
+            // Prefer complete rows near the target proportions. Balance irregular-sized fields.
+            int bestColumns=columns;
+            float bestCost=Float.MAX_VALUE;
+            for(int n=Math.max(1,columns-2);n<=Math.min(regions,columns+2);n++) {
+                int candidateRows=(regions+n-1)/n;
+                float error=Math.abs((float)Math.log(n/(candidateRows*rowSpacing*aspect)));
+                float cost=error+(candidateRows*n-regions)/(float)n;
+                if(cost<bestCost) { bestCost=cost; bestColumns=n; }
+            }
+            columns=bestColumns;
+            rows = (regions + columns - 1) / columns;
+            float metricAspect = columns / (rows * rowSpacing);
+            aspectSquared = metricAspect * metricAspect;
+            for (int row=0;row<rows;row++) {
+                int start=row*regions/rows, width=(row+1)*regions/rows-start;
+                for(int col=0;col<width;col++) {
+                    float sx=(col + ((row & 1)==0 ? .25f : .75f))/width;
+                    int cell=start+col;
+                    if(rhombic && synth.corpus==null && corpus!=null) {
+                        int slot=start+((row & 1)==0 ? col : width-1-col);
+                        cell=SlabSynthAtlas.fieldCell(slot);
+                    }
+                    addSite(cell,sx,1-(row+.5f)/rows);
+                }
+            }
+        } else for (int row = 0; row < rows; row++) {
             int first = row * regions / rows;
             int width = (row + 1) * regions / rows - first;
             for (int col = 0; col < width; col++) {
@@ -179,6 +212,21 @@ final class RoutSynthGeometry {
     // The closest competing site wins, including rests. Never blend across a rest plate.
     static int crossingCell(int crossing) { return (crossing >>> 10) - 1; }
     static float crossingShare(int crossing) { return (crossing & 1023) * .001f; }
+
+    // Fraction of the distance from the site to its weighted cell boundary along this ray.
+    float edgeAmount(int cell,float px,float py) {
+        float sx=siteX[cell], sy=siteY[cell], dx=px-sx, dy=py-sy;
+        float amount=Math.max(dx>=0 ? dx/Math.max(.0001f,1-sx) : -dx/Math.max(.0001f,sx),
+                dy>=0 ? dy/Math.max(.0001f,1-sy) : -dy/Math.max(.0001f,sy));
+        for(int i=0;i<size;i++) {
+            int other=cells[i];
+            if(other==cell) continue;
+            float ox=siteX[other]-sx, oy=siteY[other]-sy;
+            float span=ox*ox*aspectSquared+oy*oy+power[cell]-power[other];
+            if(span>.000001f) amount=Math.max(amount,2*(dx*ox*aspectSquared+dy*oy)/span);
+        }
+        return GestureEngine.clamp(amount);
+    }
 
     int crossing(int cell, float px, float py) {
         if (corpus == null || !corpus.populated(cell)) return 0;

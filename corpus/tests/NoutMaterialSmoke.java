@@ -17,6 +17,7 @@ public final class NoutMaterialSmoke {
     public static void main(String[] args) throws Exception {
         File root = new File(args[0]);
         fixtures = new File(args[1]);
+        SlabSynthAtlas.load(name -> Files.newInputStream(new File(root,"synth/"+name).toPath()));
         String id = "01234567-89ab-cdef-0123-456789abcdef";
         File directory = new File(root, id);
         Files.createDirectories(directory.toPath());
@@ -759,8 +760,26 @@ public final class NoutMaterialSmoke {
         out.reset();
         GestureScenes.write(new DataOutputStream(out), scenes[0]);
         check(out.toByteArray()[7] == 55, "default sieve saves");
+        check(recovered.bank(1).synth.screen.amp.same(SlabScreen.Amp.DEFAULT),"legacy amp edge restored");
+        GestureScenes.Scene withFade=recovered;
+        withFade.bank(1).synth.screen.amp=new SlabScreen.Amp(0,80,SlabScreen.Curve.LOG,true);
+        out.reset();
+        GestureScenes.write(new DataOutputStream(out),withFade);
+        GestureScenes.Scene recalled=GestureScenes.read(new DataInputStream(new ByteArrayInputStream(out.toByteArray())));
+        check(out.toByteArray()[7]==62 && withFade.sameEdit(recalled),"amp fade scene round trip");
+        check(recalled.bank(1).synth.screen.amp.same(withFade.bank(1).synth.screen.amp)
+                && recalled.bank(0).synth.screen.amp.same(SlabScreen.Amp.DEFAULT),"bank-local amp response");
         check(GestureScenes.read(new DataInputStream(new ByteArrayInputStream(out.toByteArray())))
                 .synth.screen.atDefault(), "older scenes start with sieve off");
+
+        check(recalled.bank(1).synth.screen.amp.fadeWidth==80 && recalled.bank(1).synth.screen.amp.porosity==0,
+                "version 62 porosity migrates to edge width with original blocking");
+        withFade.bank(0).synth.screen.amp=new SlabScreen.Amp(55,35,SlabScreen.Curve.LIN,false);
+        out.reset();
+        GestureScenes.write(new DataOutputStream(out),withFade);
+        recalled=GestureScenes.read(new DataInputStream(new ByteArrayInputStream(out.toByteArray())));
+        check(out.toByteArray()[7]==63 && withFade.sameEdit(recalled),
+                "new porosity and legacy edge settings round trip across banks");
 
         // test.20 saved each regular/Voronoi grid using a long mask followed by the cell sizes.
         out.reset();

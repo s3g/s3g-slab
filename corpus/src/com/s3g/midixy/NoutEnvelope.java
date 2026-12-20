@@ -90,6 +90,7 @@ final class NoutEnvelope {
     }
 
     void start(boolean fromSilence) {
+        ampEnabled = shapesAmplitude(patch);
         ampFrom = fromSilence ? 0 : lastAmp;
         if (fromSilence) {
             lastAmp = ampEnabled ? 0 : 1;
@@ -109,7 +110,13 @@ final class NoutEnvelope {
         lastFilter = active.lastFilter;
     }
 
-    void release() {
+    void release() { release(0); }
+
+    void release(float minimumMs) {
+        if (held && patch != null) {
+            ampRelease = Math.max(minimumMs, patch.value(AMP_RELEASE));
+            ampEnabled |= ampRelease > 0;
+        }
         held = false;
         released = 0;
         releaseAmp = lastAmp;
