@@ -31,7 +31,7 @@ final class RoutThorPresentation extends Presentation {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        owner.controllerTouch(event);
+        owner.controllerTouch(event, true);
         return super.dispatchTouchEvent(event);
     }
 

@@ -2,6 +2,29 @@
 set -euo pipefail
 app_dir="${0:A:h:h}"
 source "$app_dir/scripts/jdk.sh"
+if (( $# > 1 )); then print -u2 "Usage: $0 [thor|thor-release]"; exit 2; fi
+variant="${1:-thor}"
+case "$variant" in
+    thor)
+        version_code=118
+        version_name=0.15.0-test.56
+        key="${NOUT_DEBUG_KEYSTORE:-$app_dir/../.debug/debug.keystore}"
+        signing=(--ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android)
+        ;;
+    thor-release)
+        version_code=119
+        version_name=0.15.0
+        key="${SLAB_RELEASE_KEYSTORE:?Set SLAB_RELEASE_KEYSTORE to the existing Thor signing key}"
+        : "${SLAB_RELEASE_KEY_PASSWORD:?Set the signing password in the environment}"
+        signing=(--ks "$key" --ks-key-alias "${SLAB_RELEASE_KEY_ALIAS:-androiddebugkey}"
+                 --ks-pass env:SLAB_RELEASE_KEY_PASSWORD --key-pass env:SLAB_RELEASE_KEY_PASSWORD)
+        ;;
+    *) print -u2 "Usage: $0 [thor|thor-release]"; exit 2 ;;
+esac
+if [[ ! -f "$key" ]]; then
+    print -u2 "Configured Thor signing key not found."
+    exit 1
+fi
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 build_tools="$sdk/build-tools/34.0.0"
 android_jar="$sdk/platforms/android-34/android.jar"
@@ -51,17 +74,20 @@ jar cf "$stage/classes.jar" -C "$stage/classes" .
 "$build_tools/aapt2" compile --dir "$app_dir/res" -o "$stage/resources.zip"
 "$build_tools/aapt2" link --auto-add-overlay -R "$stage/resources.zip" --manifest "$app_dir/AndroidManifest.xml" \
     -A "$stage/assets" -I "$android_jar" --min-sdk-version 26 --target-sdk-version 34 \
-    --version-code 111 --version-name 0.15.0-test.49 -o "$stage/nout.apk"
+    --version-code "$version_code" --version-name "$version_name" -o "$stage/nout.apk"
 zip -q -j "$stage/nout.apk" "$stage/dex/classes.dex"
 (cd "$stage" && zip -q nout.apk lib/arm64-v8a/*.so)
 "$build_tools/zipalign" -f -p 4 "$stage/nout.apk" "$stage/aligned.apk"
-key="${NOUT_DEBUG_KEYSTORE:-$app_dir/../.debug/debug.keystore}"
-if [[ ! -f "$key" ]]; then
-    print -u2 "Set NOUT_DEBUG_KEYSTORE to the NOUT Thor signing key."
-    exit 1
+name="s3g-slab-$version_name.apk"
+"$build_tools/apksigner" sign "${signing[@]}" --out "$stage/$name" "$stage/aligned.apk"
+certificate=$("$build_tools/apksigner" verify --print-certs "$stage/$name")
+if [[ "$variant" == thor-release ]]; then
+    # This package updates existing NOUT Corpus and SLAB installations.
+    if ! grep -Fxq 'Signer #1 certificate SHA-256 digest: 2e3b6e2497b47ffaa84a097d153e72fd104ac10f65c3f4ebd7f2ed0709d1fa67' <<< "$certificate"; then
+        print -u2 "Signing certificate does not match the existing NOUT/SLAB Thor APKs."
+        exit 1
+    fi
 fi
-apk="$build_dir/s3g-slab-0.15.0-test.49.apk"
-"$build_tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
-    --out "$apk" "$stage/aligned.apk"
-"$build_tools/apksigner" verify "$apk"
-print "$apk"
+"$build_tools/zipalign" -c -p 4 "$stage/$name"
+mv "$stage/$name" "$build_dir/$name"
+print "$build_dir/$name"

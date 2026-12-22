@@ -34,6 +34,16 @@ final class RoutDrumBus {
         tone = .02f * (nextTone - 50);
     }
 
+    void resetHistory() {
+        java.util.Arrays.fill(inputLow, 0);
+        java.util.Arrays.fill(driveLow, 0);
+        java.util.Arrays.fill(tiltLow, 0);
+        java.util.Arrays.fill(previous, 0);
+        java.util.Arrays.fill(dc, 0);
+        fast = slow = left = right = 0;
+        bodyGain = 1;
+    }
+
     void process(float inputL, float inputR) {
         float peak = Math.max(Math.abs(inputL), Math.abs(inputR));
         fast += (peak - fast) * (peak > fast ? attackFast : releaseFast);

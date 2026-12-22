@@ -19,6 +19,7 @@ final class RoutMixerEq {
     }
 
     static final Band[] BANDS = Band.values();
+    static final Band[] PANEL_ORDER = {Band.HIGH, Band.MID, Band.LOW};
 
     // Semitone steps make the frequency control logarithmic and keep 1 kHz exact.
     static int midFrequency(int step) {

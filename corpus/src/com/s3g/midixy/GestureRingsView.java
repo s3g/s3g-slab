@@ -135,6 +135,19 @@ final class GestureRingsView extends View {
         paint.setStrokeWidth(dp(held ? 2 : 1));
         canvas.drawCircle(centerX, centerY, radius, paint);
         if (!empty) {
+            if (engine.bankLoop.includes(lane)) {
+                paint.setColor(alpha(color, engine.bankLoop.active() ? 235 : 130));
+                paint.setStrokeWidth(dp(2));
+                drawLoopMark(canvas, radius, engine.bankLoop.marker(lane, false), true);
+                if (engine.bankLoop.length() > 0) drawLoopMark(canvas, radius, engine.bankLoop.marker(lane, true), false);
+            } else if (lane.loopOut > 0) {
+                float r = radius - dp(3);
+                paint.setColor(alpha(color, lane.regionPlaying ? 235 : 95));
+                paint.setStrokeWidth(dp(lane.regionPlaying ? 2 : 1));
+                float degrees = 360f / lane.duration;
+                canvas.drawArc(centerX - r, centerY - r, centerX + r, centerY + r,
+                        -90 + lane.loopIn * degrees, (lane.loopOut - lane.loopIn) * degrees, false, paint);
+            }
             rebuildTrace(lane, index, radius);
             paint.setColor(alpha(color, held || index == selected ? 210 : 125));
             paint.setStrokeWidth(dp(held ? 2 : 1.4f));
@@ -160,6 +173,13 @@ final class GestureRingsView extends View {
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setTextSize(dp(10));
         canvas.drawText(RoutPercussion.pathName(index), centerX + dp(5), centerY - radius + dp(12), paint);
+    }
+
+    private void drawLoopMark(Canvas canvas, float radius, float fraction, boolean entry) {
+        double angle = fraction * TURN;
+        float x = (float) Math.sin(angle), y = (float) -Math.cos(angle);
+        float tip = radius + dp(entry ? -6 : 6);
+        canvas.drawLine(centerX + radius * x, centerY + radius * y, centerX + tip * x, centerY + tip * y, paint);
     }
 
     /** Strike marks are entrances in the current field geometry, in each travel direction. */

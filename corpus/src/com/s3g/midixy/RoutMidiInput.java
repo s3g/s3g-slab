@@ -3,6 +3,7 @@ package com.s3g.midixy;
 import android.media.midi.MidiDevice;
 import android.media.midi.MidiDeviceInfo;
 import android.media.midi.MidiManager;
+import android.media.midi.MidiInputPort;
 import android.media.midi.MidiOutputPort;
 import android.media.midi.MidiReceiver;
 import android.os.Bundle;
@@ -25,6 +26,7 @@ final class RoutMidiInput {
     interface Listener {
         void cc(String port, int source, int value);
         void disconnected(String port);
+        void feedbackOpened();
     }
 
     /** Input and output labels use ROUT's direction. Port numbers are zero-based on Android. */
@@ -90,7 +92,44 @@ final class RoutMidiInput {
     private final Map<Integer, Connection> connections = new HashMap<>();
     private final Runnable retry = this::refresh;
     private String selected = AUTOMATIC;
+    private String surfaceKey = OFF;
+    private boolean uniqueSurface;
+    private MidiInputPort feedbackPort;
+    private Connection surfaceOwner;
+    private final byte[] ccBytes = new byte[3];
     private int expected, matches;
+
+    void surface(String key) {
+        if (key.equals(surfaceKey)) return;
+        reset();
+        surfaceKey = key;
+        if (started) refresh();
+    }
+
+    boolean feedbackReady() { return feedbackPort != null; }
+
+    boolean surfaceReceived() {
+        for (Connection c : connections.values()) {
+            for (Port p : c.ports) if (p != null && p.key.equals(surfaceKey)) return true;
+        }
+        return false;
+    }
+
+    boolean feedback(int deck, int cc, int value) {
+        if (feedbackPort == null) return false;
+        ccBytes[0] = (byte) (0xb0 + deck);
+        ccBytes[1] = (byte) cc;
+        ccBytes[2] = (byte) value;
+        try {
+            feedbackPort.send(ccBytes, 0, 3);
+            return true;
+        } catch (IOException | IllegalStateException unplugged) {
+            closeFeedback(surfaceOwner);
+            // Only the return port failed. Input and live loops still belong to this connection.
+            scheduleRetry();
+            return false;
+        }
+    }
     private boolean started;
 
     RoutMidiInput(MidiManager manager, Handler handler, Listener listener) {
@@ -115,6 +154,7 @@ final class RoutMidiInput {
         if (!started) return;
         handler.removeCallbacks(retry);
         List<Endpoint> endpoints = endpoints(manager.getDevices(), true);
+        uniqueSurface = !OFF.equals(surfaceKey) && matches(endpoints, surfaceKey) == 1;
         matches = selected.isEmpty() ? endpoints.size() : matches(endpoints, selected);
         expected = selected.isEmpty() ? endpoints.size() : matches == 1 ? 1 : 0;
         Map<Integer, MidiDeviceInfo> wanted = new HashMap<>();
@@ -131,7 +171,10 @@ final class RoutMidiInput {
         }
     }
 
-    private boolean accepts(String key) { return selected.isEmpty() || matches == 1 && key.equals(selected); }
+    private boolean accepts(String key) {
+        return uniqueSurface && key.equals(surfaceKey)
+                || !key.equals(surfaceKey) && (selected.isEmpty() || matches == 1 && key.equals(selected));
+    }
 
     private void add(MidiDeviceInfo info) {
         Connection connection = new Connection(info.getOutputPortCount());
@@ -157,24 +200,50 @@ final class RoutMidiInput {
         openPorts(info, connection);
     }
 
+    private void closeFeedback(Connection owner) {
+        if (owner != surfaceOwner) return;
+        close(feedbackPort);
+        feedbackPort = null;
+        surfaceOwner = null;
+    }
+
     private void openPorts(MidiDeviceInfo info, Connection connection) {
         for (int i = 0; i < connection.ports.length; i++) {
-            if (connection.ports[i] != null) continue;
             String key = portKey(info, i);
-            if (!accepts(key)) continue;
-            MidiOutputPort port = null;
-            try {
-                port = connection.device.openOutputPort(i);
-                if (port != null) {
-                    Port receiver = new Port(key, port);
-                    port.connect(receiver);
-                    connection.ports[i] = receiver;
-                    continue;
-                }
-            } catch (IllegalArgumentException | IllegalStateException | SecurityException unavailable) {
-                close(port);
+            if (connection.ports[i] != null && !accepts(key)) {
+                Port stale = connection.ports[i];
+                stale.active = false;
+                close(stale.output);
+                connection.ports[i] = null;
+                if (key.equals(surfaceKey)) closeFeedback(connection);
+                listener.disconnected(key);
             }
-            scheduleRetry();
+            if (!accepts(key)) continue;
+            if (connection.ports[i] == null) {
+                MidiOutputPort port = null;
+                try {
+                    port = connection.device.openOutputPort(i);
+                    if (port != null) {
+                        Port receiver = new Port(key, port);
+                        port.connect(receiver);
+                        connection.ports[i] = receiver;
+                    }
+                } catch (IllegalArgumentException | IllegalStateException | SecurityException unavailable) {
+                    close(port);
+                }
+                if (connection.ports[i] == null) { scheduleRetry(); continue; }
+            }
+            if (!key.equals(surfaceKey) || feedbackPort != null || i >= info.getInputPortCount()) continue;
+            try {
+                feedbackPort = connection.device.openInputPort(i);
+            } catch (IllegalArgumentException | IllegalStateException | SecurityException unavailable) {
+                feedbackPort = null;
+            }
+            if (feedbackPort == null) scheduleRetry();
+            else {
+                surfaceOwner = connection;
+                listener.feedbackOpened();
+            }
         }
     }
 
@@ -186,6 +255,7 @@ final class RoutMidiInput {
     void remove(int id) {
         Connection connection = connections.remove(id);
         if (connection == null) return;
+        closeFeedback(connection);
         for (Port port : connection.ports) {
             if (port == null) continue;
             port.active = false;
@@ -209,13 +279,15 @@ final class RoutMidiInput {
     int connectedPorts() {
         int count = 0;
         for (Connection connection : connections.values()) {
-            for (Port port : connection.ports) if (port != null) count++;
+            for (Port port : connection.ports) if (port != null && !port.key.equals(surfaceKey)) count++;
         }
         return count;
     }
 
     String status() {
         if (OFF.equals(selected)) return "Off";
+        if (selected.equals(surfaceKey)) return "Assigned to DJ44";
+        if (selected.isEmpty() && expected == 1 && surfaceReceived()) return "DJ44 on dedicated port";
         if (!selected.isEmpty() && matches > 1) return "Multiple matching ports";
         if (expected == 0) return selected.isEmpty() ? "No MIDI sources" : "Waiting for selected port";
         int connected = connectedPorts();

@@ -65,12 +65,31 @@ final class RoutModulation {
                 * PARAMETERS.length + parameter.ordinal();
     }
 
+    // IDs following the strip destinations are reserved for external mixer controls.
+    static final int MIX_BASE = STRIPS * PARAMETERS.length;
+    static final int GROUP_1 = MIX_BASE + GestureEngine.MIDI_BANKS, GROUP_2 = GROUP_1 + 1;
+    static final int CROSSFADE = GROUP_2 + 1, BANK_MUTE = CROSSFADE + 1;
+    static final int CROSS_ENABLE = BANK_MUTE + GestureEngine.MIDI_BANKS;
+
+    static final int GROUP_MUTE_1 = CROSS_ENABLE + 1, GROUP_MUTE_2 = GROUP_MUTE_1 + 1;
+
+    static boolean mixTarget(int target) { return target >= MIX_BASE && target <= GROUP_MUTE_2; }
+
     static int targetBank(int target) { return target / (PARAMETERS.length * GestureEngine.LANES * 2); }
     static boolean targetSynth(int target) { return target / (PARAMETERS.length * GestureEngine.LANES) % 2 != 0; }
     static int targetStrip(int target) { return target / PARAMETERS.length % GestureEngine.LANES; }
     static Parameter targetParameter(int target) { return PARAMETERS[target % PARAMETERS.length]; }
 
     static String targetLabel(int target) {
+        if (mixTarget(target)) {
+            if (target < GROUP_1) return "BANK " + RoutPercussion.bankName(target - MIX_BASE) + " LEVEL";
+            if (target == GROUP_1) return "GROUP 1 LEVEL";
+            if (target == GROUP_2) return "GROUP 2 LEVEL";
+            if (target == CROSSFADE) return "CROSSFADE";
+            if (target >= GROUP_MUTE_1) return "GROUP " + (target - GROUP_MUTE_1 + 1) + " MUTE";
+            if (target == CROSS_ENABLE) return "CROSSFADE ON";
+            return "BANK " + RoutPercussion.bankName(target - BANK_MUTE) + " MUTE";
+        }
         return RoutPercussion.bankName(targetBank(target)) + ":" + (targetSynth(target) ? "P" : "N")
                 + (targetStrip(target) + 1) + "  " + targetParameter(target).label;
     }
@@ -157,8 +176,8 @@ final class RoutModulation {
             String port = external ? in.readUTF() : null;
             if (external && (port.isEmpty() || port.length() > 512)) throw new IOException("Invalid MIDI port");
             int source = check(in.readUnsignedShort(), 0, external ? 2047 : SOURCES - 1);
-            int target = check(in.readUnsignedShort(), 0, STRIPS * PARAMETERS.length - 1);
-            if (!targetSynth(target) && targetParameter(target) == Parameter.CUTOFF) {
+            int target = check(in.readUnsignedShort(), 0, external ? GROUP_MUTE_2 : MIX_BASE - 1);
+            if (!mixTarget(target) && !targetSynth(target) && targetParameter(target) == Parameter.CUTOFF) {
                 throw new IOException("Invalid modulation target");
             }
             mappings.add(new Mapping(port, source, target,

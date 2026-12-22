@@ -95,8 +95,9 @@ final class RoutPercussionAudio {
     private int requestedBurst, sampleRate;
     private volatile RoutOutputBuffer buffer = RoutOutputBuffer.STANDARD;
     private RoutOutputBuffer liveBuffer;
+    volatile RoutBankGroups bankGroups = RoutBankGroups.DIRECT;
     private volatile boolean metersEnabled;
-    private final AtomicIntegerArray bankPeaks = new AtomicIntegerArray(2 * GestureEngine.MIDI_BANKS);
+    private final AtomicIntegerArray bankPeaks = new AtomicIntegerArray(2 * (GestureEngine.MIDI_BANKS + 2));
 
     void enableBankMeters(boolean enabled) {
         metersEnabled = enabled;
@@ -418,6 +419,7 @@ final class RoutPercussionAudio {
                         if (Math.abs(estimated - start) < 35) start = estimated;
                     }
                     int cursor = 0;
+                    synth.bankGroups = bankGroups;
                     boolean meterBlock = metersEnabled;
                     if (meterBlock) {
                         if (!wasMetering) meters.clear();

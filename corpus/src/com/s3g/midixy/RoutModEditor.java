@@ -105,6 +105,7 @@ final class RoutModEditor {
             target.setText(draft.target < 0 ? "TARGET" : RoutModulation.targetLabel(draft.target));
             boolean isRange = draft.mode == RoutModulation.Mode.RANGE;
             mode.setText(draft.mode.name());
+            mode.setEnabled(!RoutModulation.mixTarget(draft.target));
             range.setVisibility(isRange ? LinearLayout.VISIBLE : LinearLayout.GONE);
             offset.setVisibility(isRange ? LinearLayout.GONE : LinearLayout.VISIBLE);
             dialog.getButton(RoutDialog.BUTTON_POSITIVE).setEnabled(draft.source >= 0 && draft.target >= 0);
@@ -119,6 +120,7 @@ final class RoutModEditor {
         });
         target.setOnClickListener(v -> pickTarget(value -> {
             draft.target = value;
+            if (RoutModulation.mixTarget(value)) draft.mode = RoutModulation.Mode.RANGE;
             refresh.run();
         }));
         mode.setOnClickListener(v -> {
@@ -175,12 +177,14 @@ final class RoutModEditor {
             banks.add(i);
             labels.add("BANK " + RoutPercussion.bankName(i) + "  /  " + GestureActivity.sampleMode(engines[i].synth));
         }
-        if (banks.isEmpty()) {
-            menu().setTitle("TARGET").setMessage("Set a bank to SLICE or GRAIN to make its parameters available.")
-                    .setNegativeButton("Back", null).show();
-            return;
-        }
-        select("TARGET BANK", labels.toArray(new String[0]), -1, choice -> {
+        labels.add("BANK MIX");
+        select("TARGET", labels.toArray(new String[0]), -1, choice -> {
+            if (choice == banks.size()) {
+                String[] names = new String[RoutModulation.GROUP_MUTE_2 - RoutModulation.MIX_BASE + 1];
+                for (int i = 0; i < names.length; i++) names[i] = RoutModulation.targetLabel(RoutModulation.MIX_BASE + i);
+                select("BANK MIX", names, -1, index -> use.accept(RoutModulation.MIX_BASE + index));
+                return;
+            }
             int index = banks.get(choice);
             boolean synth = engines[index].synthMode();
             String[] strips = new String[GestureEngine.LANES];

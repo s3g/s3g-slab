@@ -15,14 +15,15 @@ final class NoutParameterClip {
     static final int DEFAULT_LENGTH = 4000, DEFAULT_SLEW = 35;
     int length = DEFAULT_LENGTH, slewMs = DEFAULT_SLEW;
     // Keep mix IDs outside the engine control range so patch strides can grow.
-    static final int MIX_BASE = 0x4000, ENSEMBLE = 4;
-    static final String[] MIX_NAMES = {"LEVEL", "PAN", "DELAY SEND", "REVERB SEND", "ENSEMBLE SEND"};
+    static final int MIX_BASE = 0x4000, LEVEL = 0, PAN = 1, DELAY = 2, REVERB = 3, ENSEMBLE = 4, DUCK = 5;
+    private static final int LEGACY_MIX_STRIDE = 5, DUCK_BASE = MIX_BASE + GestureEngine.LANES * LEGACY_MIX_STRIDE;
+    static final String[] MIX_NAMES = {"LEVEL", "PAN", "DELAY SEND", "REVERB SEND", "ENSEMBLE SEND", "DUCK KEY"};
 
-    static int mixKey(int path, int control) { return MIX_BASE + path * MIX_NAMES.length + control; }
+    static int mixKey(int path, int control) { return control == DUCK ? DUCK_BASE + path : MIX_BASE + path * LEGACY_MIX_STRIDE + control; }
 
-    static int pathOf(int key) { return key < MIX_BASE ? key / STRIDE : (key - MIX_BASE) / MIX_NAMES.length; }
+    static int pathOf(int key) { return key < MIX_BASE ? key / STRIDE : key >= DUCK_BASE ? key - DUCK_BASE : (key - MIX_BASE) / LEGACY_MIX_STRIDE; }
 
-    static int controlOf(int key) { return key < MIX_BASE ? key % STRIDE : (key - MIX_BASE) % MIX_NAMES.length; }
+    static int controlOf(int key) { return key < MIX_BASE ? key % STRIDE : key >= DUCK_BASE ? DUCK : (key - MIX_BASE) % LEGACY_MIX_STRIDE; }
 
     static boolean discrete(int key) {
         return key < MIX_BASE && NoutSamplePatch.CONTROLS[key % STRIDE].discrete();
@@ -32,7 +33,7 @@ final class NoutParameterClip {
         if (lanes.isEmpty()) return false;
         int first = mixKey(path, 0);
         Integer id = lanes.ceilingKey(first);
-        return id != null && id < first + MIX_NAMES.length;
+        return id != null && id < first + LEGACY_MIX_STRIDE || lanes.containsKey(mixKey(path, DUCK));
     }
     private int points;
 

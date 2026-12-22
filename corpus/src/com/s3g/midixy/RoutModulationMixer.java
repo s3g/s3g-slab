@@ -43,6 +43,7 @@ final class RoutModulationMixer {
             }
         }
         for (RoutModulation.Mapping mapping : midi) {
+            if (RoutModulation.mixTarget(mapping.target)) continue; // Applied as fader events by the mixer.
             frame.awaiting(mapping.target, RoutModulation.Status.WAITING);
             int[] values = input.get(mapping.port);
             if (values != null && values[mapping.source] >= 0) {
@@ -79,6 +80,7 @@ final class RoutModulationMixer {
             case 1: return (strip.pan + 1) * .5f;
             case 2: return strip.delay;
             case 3: return strip.reverb;
+            case NoutParameterClip.DUCK: return strip.duckKey;
             default: return strip.ensemble;
         }
     }
@@ -122,15 +124,17 @@ final class RoutModulationMixer {
         float ensemble = synth.clipMix(path, NoutParameterClip.ENSEMBLE, tick) * .01f;
         float cutoff = frame.mapped(first + 4)
                 ? frame.value(first + 4, RoutModulation.cutoffPosition(synth.baseCutoff(path))) : Float.NaN;
-        if (cache.same(synth.routes[path], level, pan, delay, reverb, cutoff) && cache.ensemble == ensemble) {
+        float duckKey = synth.clipMix(path,NoutParameterClip.DUCK,tick)*.01f;
+        if (cache.same(synth.routes[path], level, pan, delay, reverb, cutoff) && cache.ensemble == ensemble && cache.duckKey == duckKey) {
             cache.clip = clip;
             return;
         }
         cache.clear();
-        cache.store(synth.routes[path], synth.mixRoute(path, level, pan, delay, reverb, cutoff, ensemble),
+        cache.store(synth.routes[path], synth.mixRoute(path, level, pan, delay, reverb, cutoff, ensemble, duckKey),
                 level, pan, delay, reverb, cutoff);
         cache.clip = clip;
         cache.ensemble = ensemble;
+        cache.duckKey = duckKey;
     }
 
     private void applyPercussion(RoutPercussion kit, int node, int first, Strip cache) {
@@ -151,7 +155,7 @@ final class RoutModulationMixer {
         RoutPercussion.Channel channel;
         RoutPercussion.Route base, route;
         NoutParameterClip clip;
-        float level, pan, delay, reverb, cutoff, ensemble;
+        float level, pan, delay, reverb, cutoff, ensemble, duckKey;
 
         boolean same(RoutPercussion.Route base, float level, float pan, float delay, float reverb, float cutoff) {
             return this.base == base && this.level == level && this.pan == pan

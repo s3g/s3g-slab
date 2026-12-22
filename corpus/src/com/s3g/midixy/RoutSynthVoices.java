@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /** One sustained voice per path, mixed before the shared master. */
 final class RoutSynthVoices {
+    RoutBankGroups.Ramp groupRamp;
     static final int COUNT = GestureEngine.MIDI_BANKS * GestureEngine.LANES;
     static final int PREVIEW = COUNT, SLOTS = COUNT + 1, NATIVE_SLOTS = 2 * SLOTS;
     private static final int CONTACT_MASK = 127, VELOCITY_SHIFT = 7, NOTE_SHIFT = 14;
@@ -115,7 +116,8 @@ final class RoutSynthVoices {
         voice.route = route;
         if (voice.level == 0) voice.eq.reset(route.eq);
         else voice.eq.prepare(route.eq);
-        return route.hasSends() || voice.sends[RoutPercussionMix.DELAY] > .0001f
+        return route.hasSends() || voice.sends[RoutPercussionMix.DUCK] > .0001f
+                || voice.sends[RoutPercussionMix.DELAY] > .0001f
                 || voice.sends[RoutPercussionMix.REVERB] > .0001f;
     }
 
@@ -127,6 +129,7 @@ final class RoutSynthVoices {
         if (effectSettings != null) {
             for (int bank = 0; bank < bankEffects.length; bank++) {
                 RoutSynthBankFx.Settings settings = effectSettings.get(bank);
+                bankEffects[bank].groupRamp = groupRamp;
                 bankEffects[bank].begin(settings == null ? RoutSynthBankFx.Settings.DEFAULT : settings, end - start);
             }
         }
@@ -382,17 +385,18 @@ final class RoutSynthVoices {
             if (bank.driving()) {
                 voice.route.smoothSends(voice.sends, mixSlew);
                 bank.feedDrive(2 * (frame - start), left, right,
-                        voice.sends[RoutPercussionMix.DELAY], voice.sends[RoutPercussionMix.REVERB]);
+                        voice.sends[RoutPercussionMix.DELAY], voice.sends[RoutPercussionMix.REVERB], voice.sends[RoutPercussionMix.DUCK]);
                 return;
             }
         }
-        if (meters != null) meters.add(voice.bank, frame, left, right);
+        float gain = groupRamp == null ? 1f : groupRamp.at(voice.bank, frame - start);
+        if (meters != null) meters.add(voice.bank, frame, left * gain, right * gain);
         if (effects == null) {
-            stereo[2 * frame] += left;
-            stereo[2 * frame + 1] += right;
+            stereo[2 * frame] += left * gain;
+            stereo[2 * frame + 1] += right * gain;
         } else {
             voice.route.smoothSends(voice.sends, mixSlew);
-            effects.add(frame - start, left, right, voice.sends);
+            effects.add(voice.bank, frame - start, left, right, voice.sends);
         }
     }
 

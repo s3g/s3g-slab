@@ -26,23 +26,27 @@ final class RoutDialog extends Dialog {
     private final Button[] actions = new Button[3];
     private final int selected;
     private final ListView list;
+    private final boolean fullScreen;
+    private final GestureActivity owner;
 
     private RoutDialog(Builder builder) {
-        super(builder.context);
+        super(builder.context, builder.editor != null ? android.R.style.Theme_Material_NoActionBar_Fullscreen : 0);
         Context context = builder.context;
+        owner = context instanceof GestureActivity ? (GestureActivity) context : null;
+        fullScreen = builder.editor != null;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setTitle(builder.title);
-        setCanceledOnTouchOutside(true);
+        setCanceledOnTouchOutside(!fullScreen);
         Window window = getWindow();
         window.setBackgroundDrawable(new ColorDrawable(0));
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        window.setDimAmount(.58f);
+        window.setDimAmount(.36f);
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
 
-        LinearLayout panel = new LinearLayout(context) {
+        LinearLayout panel = fullScreen ? new LinearLayout(context) : new LinearLayout(context) {
             @Override protected void onMeasure(int width, int height) {
                 int limit = Math.round(getResources().getDisplayMetrics().heightPixels * .91f);
                 if (MeasureSpec.getMode(height) != MeasureSpec.UNSPECIFIED) {
@@ -53,25 +57,31 @@ final class RoutDialog extends Dialog {
         };
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setFocusableInTouchMode(true);
-        panel.setBackground(PanelStyle.menuSurface(context, PanelStyle.BACK, PanelStyle.LINE));
-        int inset = PanelStyle.dp(context, 14);
-        panel.setPadding(inset, inset, inset, inset);
+        if (fullScreen) panel.setBackgroundColor(PanelStyle.BACK);
+        else panel.setBackground(PopupInk.frame(context));
+        int inset = PanelStyle.dp(context, fullScreen ? 18 : 16);
+        panel.setPadding(inset, PanelStyle.dp(context, 10), inset, PanelStyle.dp(context, 8));
 
-        TextView heading = new TextView(context);
-        PanelStyle.menuText(heading, builder.plex, true);
-        heading.setTextSize(18);
-        heading.setTextColor(PanelStyle.ACCENT);
-        heading.setAllCaps(true);
-        heading.setText(builder.title);
-        heading.setPadding(0, 0, 0, PanelStyle.dp(context, 10));
-        if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        panel.addView(heading, new LinearLayout.LayoutParams(MATCH, WRAP));
-        rule(panel);
+        if (fullScreen) {
+            builder.editor.addEditorHeader(panel, builder.title, this::cancel);
+        } else {
+            TextView heading = new TextView(context);
+            PanelStyle.menuText(heading, builder.plex, true);
+            heading.setTextSize(16);
+            heading.setTextColor(PanelStyle.ACCENT);
+            heading.setAllCaps(true);
+            heading.setText(builder.title);
+            heading.setPadding(0, 0, 0, PanelStyle.dp(context, 10));
+            if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+            panel.addView(heading, new LinearLayout.LayoutParams(MATCH, WRAP));
+            rule(panel);
+        }
 
         selected = builder.selected;
         if (builder.items != null) {
             list = new ListView(context);
             PanelStyle.menuList(list);
+            list.setDividerHeight(PopupInk.hairline(context));
             if (builder.singleChoice) list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
             list.setAdapter(new ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, builder.items) {
                 @Override public View getView(int position, View recycled, ViewGroup parent) {
@@ -79,6 +89,7 @@ final class RoutDialog extends Dialog {
                     if (row == null) {
                         row = new CheckedTextView(context);
                         PanelStyle.menuRow(row, builder.plex);
+                        row.setBackground(PopupInk.row(context));
                         if (builder.singleChoice) row.setCheckMarkDrawable(PanelStyle.menuCheck(context));
                     }
                     row.setText(getItem(position));
@@ -105,7 +116,7 @@ final class RoutDialog extends Dialog {
                 scroll.addView(message, new ScrollView.LayoutParams(MATCH, WRAP));
                 content = scroll;
             }
-            if (content != null) panel.addView(content, new LinearLayout.LayoutParams(MATCH, WRAP, 1));
+            if (content != null) panel.addView(content, new LinearLayout.LayoutParams(MATCH, fullScreen ? 0 : WRAP, 1));
         }
 
         LinearLayout footer = new LinearLayout(context);
@@ -115,6 +126,7 @@ final class RoutDialog extends Dialog {
             if (builder.buttonNames[slot] == null) continue;
             Button button = new Button(context);
             PanelStyle.menuButton(button, builder.plex, which == BUTTON_POSITIVE);
+            PopupInk.action(button, which == BUTTON_POSITIVE);
             button.setText(builder.buttonNames[slot]);
             button.setOnClickListener(view -> {
                 dismiss();
@@ -126,35 +138,60 @@ final class RoutDialog extends Dialog {
             actions[slot] = button;
         }
         if (footer.getChildCount() > 0) {
-            LinearLayout.LayoutParams separator = new LinearLayout.LayoutParams(MATCH, PanelStyle.dp(context, 1));
+            LinearLayout.LayoutParams separator = new LinearLayout.LayoutParams(MATCH, PopupInk.hairline(context));
             separator.topMargin = PanelStyle.dp(context, 8);
             rule(panel, separator);
             footer.setPadding(0, PanelStyle.dp(context, 8), 0, 0);
             panel.addView(footer, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        if (fullScreen) {
+            Window editorWindow = getWindow();
+            View decor = editorWindow.getDecorView();
+            decor.setSystemUiVisibility(decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                WindowManager.LayoutParams bounds = editorWindow.getAttributes();
+                bounds.setFitInsetsTypes(0);
+                editorWindow.setAttributes(bounds);
+                editorWindow.setDecorFitsSystemWindows(false);
+                int bottom = panel.getPaddingBottom();
+                panel.setOnApplyWindowInsetsListener((view, insets) -> {
+                    int keyboard = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                    view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), bottom + keyboard);
+                    return insets;
+                });
+            }
         }
         setContentView(panel);
     }
 
     @Override protected void onStart() {
         super.onStart();
+        if (owner != null) owner.dialogShowing(true);
         Context context = getContext();
         int width = context.getResources().getDisplayMetrics().widthPixels;
-        getWindow().setLayout(Math.min(PanelStyle.dp(context, 560), width - PanelStyle.dp(context, 26)), WRAP);
+        getWindow().setLayout(fullScreen ? MATCH : Math.min(PanelStyle.dp(context, 560), width - PanelStyle.dp(context, 26)), fullScreen ? MATCH : WRAP);
         if (list != null && selected >= 0) {
             list.setItemChecked(selected, true);
             list.setSelection(selected);
         }
     }
 
+    @Override protected void onStop() {
+        if (owner != null) owner.dialogShowing(false);
+        super.onStop();
+    }
+
     Button getButton(int which) { return actions[-which - 1]; }
 
     private static void rule(LinearLayout panel) {
-        rule(panel, new LinearLayout.LayoutParams(MATCH, PanelStyle.dp(panel.getContext(), 1)));
+        rule(panel, new LinearLayout.LayoutParams(MATCH, PopupInk.hairline(panel.getContext())));
     }
 
     private static void rule(LinearLayout panel, LinearLayout.LayoutParams place) {
         View line = new View(panel.getContext());
-        line.setBackgroundColor(PanelStyle.LINE);
+        line.setBackgroundColor(PopupInk.LINE);
         panel.addView(line, place);
     }
 
@@ -169,10 +206,16 @@ final class RoutDialog extends Dialog {
         private DialogInterface.OnClickListener pick;
         private int selected = -1;
         private boolean singleChoice;
+        private GestureActivity editor;
 
         Builder(Context context, boolean plex) {
             this.context = context;
             this.plex = plex;
+        }
+
+        Builder upperEditor(GestureActivity activity) {
+            if (plex) editor = activity;
+            return this;
         }
 
         Builder setTitle(String title) { this.title = title; return this; }

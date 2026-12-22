@@ -6,6 +6,7 @@ import static com.s3g.midixy.NoutSamplePatch.*;
 
 /** Fixed voice pool. Fragment selection and handoffs happen at render boundaries in the audio worker. */
 final class NoutCorpusVoices {
+    RoutBankGroups.Ramp groupRamp;
     private static final int[] BURST_ON = {1, 2, 3, 4, 1, 2, 3, 4, 8};
     private static final int[] BURST_OFF = {0, 1, 1, 1, 1, 2, 3, 4, 8};
     private static final int WINDOW_STEPS = 512;
@@ -517,7 +518,7 @@ final class NoutCorpusVoices {
                 head.running = true;
             }
         }
-        return next != null && next.route.hasSends() || head.running && (head.sends[2] + head.sends[3] > .0001f);
+        return next != null && next.route.hasSends() || head.running && (head.sends[1] + head.sends[2] + head.sends[3] > .0001f);
     }
 
     // A drawn synth plate is a note. Reuse the two preallocated streams and give
@@ -652,6 +653,7 @@ final class NoutCorpusVoices {
     void mix(float[] stereo, int start, int end, RoutPercussionMix fx, RoutDrumSynth.BankPeaks meters) {
         for (int bank = 0; bank < bankEffects.length; bank++) {
             RoutSynthBankFx.Settings choice = settings.get(bank);
+            bankEffects[bank].groupRamp = groupRamp;
             bankEffects[bank].begin(choice == null ? RoutSynthBankFx.Settings.DEFAULT : choice, end - start);
         }
         if (plateLevels != null) plateLevels.beginBlock();
@@ -846,15 +848,16 @@ final class NoutCorpusVoices {
             int offset = 2 * (frame - start);
             if (route != null) bankFx.feedEnsemble(offset, l, r, route.ensemble);
             if (bankFx.driving()) {
-                bankFx.feedDrive(offset, l, r, head.sends[2], head.sends[3]);
+                bankFx.feedDrive(offset, l, r, head.sends[2], head.sends[3], head.sends[1]);
                 return;
             }
         }
-        if (meters != null) meters.add(bank, frame, l, r);
-        if (fx != null) fx.add(frame - start, l, r, head.sends);
+        float gain = groupRamp == null ? 1f : groupRamp.at(bank, frame - start);
+        if (meters != null) meters.add(bank, frame, l * gain, r * gain);
+        if (fx != null) fx.add(bank, frame - start, l, r, head.sends);
         else {
-            stereo[2 * frame] += l;
-            stereo[2 * frame + 1] += r;
+            stereo[2 * frame] += l * gain;
+            stereo[2 * frame + 1] += r * gain;
         }
     }
 
@@ -879,16 +882,16 @@ final class NoutCorpusVoices {
                 if (h.current != null)
                     bankFx.feedEnsemble(at, l, r, h.current.route.ensemble);
                 if (bankFx.driving()) {
-                    bankFx.feedDrive(at, l, r, h.sends[2], h.sends[3]);
+                    bankFx.feedDrive(at, l, r, h.sends[2], h.sends[3], h.sends[1]);
                     continue;
                 }
-                if (meters != null)
-                    meters.add(bank, frame, l, r);
+                float gain = groupRamp == null ? 1f : groupRamp.at(bank, local);
+                if (meters != null) meters.add(bank, frame, l * gain, r * gain);
                 if (fx != null)
-                    fx.add(local, l, r, h.sends);
+                    fx.add(bank, local, l, r, h.sends);
                 else {
-                    stereo[2 * frame] += l;
-                    stereo[2 * frame + 1] += r;
+                    stereo[2 * frame] += l * gain;
+                    stereo[2 * frame + 1] += r * gain;
                 }
             }
         }

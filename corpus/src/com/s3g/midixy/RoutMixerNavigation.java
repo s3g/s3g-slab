@@ -3,6 +3,7 @@ package com.s3g.midixy;
 import android.graphics.drawable.GradientDrawable;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.Button;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,6 +26,38 @@ final class RoutMixerNavigation {
     private Position position;
     private View focused;
     private boolean adjusting;
+    private View indicated;
+    private final GradientDrawable indicator = new GradientDrawable();
+    private final Runnable expire = this::clearIndicator;
+    private final View.OnLayoutChangeListener resizeIndicator = (v, l, t, r, b, ol, ot, or, ob) ->
+            indicator.setBounds(0, 0, r - l, b - t);
+
+    void indicate(int strip, String parameter, int pickup) {
+        View next = strips.get(strip).get(parameter);
+        if (next == null) return;
+        if (indicated != next) {
+            clearIndicator();
+            indicated = next;
+            int width = Math.max(2, PanelStyle.dp(next.getContext(), 2));
+            indicator.setColor(0x0cffffff);
+            indicator.setStroke(width, PanelStyle.ACCENT);
+            indicator.setBounds(0, 0, next.getWidth(), next.getHeight());
+            next.getOverlay().add(indicator);
+            next.addOnLayoutChangeListener(resizeIndicator);
+        }
+        if (next instanceof RoutMixerControl) ((RoutMixerControl) next).showPickup(pickup);
+        next.removeCallbacks(expire);
+        next.postDelayed(expire, 1500);
+    }
+
+    void clearIndicator() {
+        if (indicated == null) return;
+        indicated.removeCallbacks(expire);
+        indicated.removeOnLayoutChangeListener(resizeIndicator);
+        indicated.getOverlay().remove(indicator);
+        if (indicated instanceof RoutMixerControl) ((RoutMixerControl) indicated).showPickup(-1);
+        indicated = null;
+    }
 
     RoutMixerNavigation(int count) {
         for (int i = 0; i < count; i++) strips.add(new LinkedHashMap<>());
@@ -45,6 +78,18 @@ final class RoutMixerNavigation {
 
     Position position() { return position; }
 
+    void showStripMute(int strip, boolean muted, int color) {
+        if (strip < 0 || strip >= strips.size()) return;
+        View button = strips.get(strip).get("MUTE");
+        if (button instanceof Button) PanelStyle.mixerSwitch((Button) button, "M", muted, color);
+    }
+
+    void readValue(int strip, String parameter, int value) {
+        if (strip < 0 || strip >= strips.size()) return;
+        View view = strips.get(strip).get(parameter);
+        if (view instanceof RoutMixerControl) ((RoutMixerControl) view).readValue(value);
+    }
+
     void showModulation(int bank, boolean synth, RoutModulationMixer mixer) {
         for (int i = 0; i < Math.min(GestureEngine.LANES, strips.size()); i++) {
             Map<String, View> strip = strips.get(i);
@@ -55,6 +100,11 @@ final class RoutMixerNavigation {
             if (ensemble instanceof RoutMixerControl) {
                 float playback = mixer.mixerReadback(bank, i, NoutParameterClip.ENSEMBLE);
                 ((RoutMixerControl) ensemble).showModulation(playback, !Float.isNaN(playback));
+            }
+            View key = strip.get("DUCK");
+            if (synth && key instanceof RoutMixerControl) {
+                float playback = mixer.mixerReadback(bank, i, NoutParameterClip.DUCK);
+                ((RoutMixerControl) key).showModulation(playback, !Float.isNaN(playback));
             }
             showModulation(strip.get("REVERB"), bank, synth, i, RoutModulation.Parameter.REVERB, mixer);
         }

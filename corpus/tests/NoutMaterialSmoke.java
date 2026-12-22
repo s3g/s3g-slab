@@ -1448,7 +1448,7 @@ public final class NoutMaterialSmoke {
         check(!a.snapshot()[0].playing && !a.snapshot()[1].playing, "individually stopped scene stays silent");
         a.load(scene.bank(0).takes, 1000);
         a.pause(1010);
-        a.clear(a.lanes[0]);
+        a.clear(a.lanes[0], 925);
         check(a.snapshot()[0] == null && !a.lanes[0].transportHeld, "deleted path cannot be reactivated");
         System.out.println("PASS: scene transport, paused save/recall, chain gating, Auto phrase and silent paths");
     }

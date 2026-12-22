@@ -53,6 +53,7 @@ final class RoutSynth {
     final int[] cellSize = new int[FIELD_CELLS];
     int geometryRevision;
     final int[][] mix = new int[GestureEngine.LANES][MIX.length];
+    final int[] duckKeys = new int[GestureEngine.LANES];
     final int[] ensembleSends = new int[GestureEngine.LANES];
     RoutSynthBankFx.Settings effects = RoutSynthBankFx.Settings.DEFAULT;
     final RoutPercussion.Route[] routes = new RoutPercussion.Route[GestureEngine.LANES];
@@ -109,8 +110,16 @@ final class RoutSynth {
         if (clipPause >= 0) clipPause = now;
     }
 
+    boolean launchClip(int slot, long now, boolean recording) {
+        if (recording || clips.slots[slot].lanes.isEmpty()) return false;
+        selectClip(slot, now);
+        clips.playing = true;
+        restartClip(now);
+        return true;
+    }
+
     float clipMix(int path, int control, int tick) {
-        int base = control == NoutParameterClip.ENSEMBLE ? ensembleSends[path] : mix[path][control];
+        int base = control == NoutParameterClip.DUCK ? duckKeys[path] : control == NoutParameterClip.ENSEMBLE ? ensembleSends[path] : mix[path][control];
         return clips.playing ? clips.current().target(NoutParameterClip.mixKey(path, control), tick, base) : base;
     }
 
@@ -294,6 +303,7 @@ final class RoutSynth {
                 && Arrays.equals(cellX, other.cellX) && Arrays.equals(cellY, other.cellY)
                 && Arrays.equals(cellSize, other.cellSize) && Arrays.deepEquals(mix, other.mix)
                 && effects.equals(other.effects) && Arrays.equals(ensembleSends, other.ensembleSends)
+                && Arrays.equals(duckKeys, other.duckKeys)
                 && Arrays.equals(equalizers, other.equalizers) && Arrays.equals(patches, other.patches)
                 && Arrays.equals(soundNames, other.soundNames);
     }
@@ -320,6 +330,7 @@ final class RoutSynth {
         keyboard = source.keyboard;
         bankLevel = source.bankLevel;
         effects = source.effects;
+        System.arraycopy(source.duckKeys, 0, duckKeys, 0, duckKeys.length);
         System.arraycopy(source.ensembleSends, 0, ensembleSends, 0, ensembleSends.length);
         System.arraycopy(source.grids, 0, grids, 0, grids.length);
         scaleField = source.scaleField;
@@ -349,6 +360,11 @@ final class RoutSynth {
     void setMix(int path, Mix parameter, int value) {
         int[] strip = mix[path];
         strip[parameter.ordinal()] = value;
+        updateMix(path);
+    }
+
+    void setDuckKey(int path, int value) {
+        duckKeys[path] = Math.max(0, Math.min(100, value));
         updateMix(path);
     }
 
@@ -389,9 +405,13 @@ final class RoutSynth {
     }
 
     RoutPercussion.Route mixRoute(int path, float level, float pan, float delay, float reverb, float cutoff, float ensemble) {
+        return mixRoute(path,level,pan,delay,reverb,cutoff,ensemble,duckKeys[path]*.01f);
+    }
+
+    RoutPercussion.Route mixRoute(int path,float level,float pan,float delay,float reverb,float cutoff,float ensemble,float key) {
         level = !bankMuted && audible(path) ? level * bankLevel * .01f : 0f;
         return new RoutPercussion.Route(level * (float) Math.sqrt(.5f - .5f * pan),
-                level * (float) Math.sqrt(.5f + .5f * pan), 0, 0, delay, reverb, equalizers[path], cutoff, ensemble);
+                level * (float) Math.sqrt(.5f + .5f * pan), 0, key, delay, reverb, equalizers[path], cutoff, ensemble);
     }
 
     int baseCutoff(int path) {

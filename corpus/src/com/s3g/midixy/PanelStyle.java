@@ -182,10 +182,7 @@ final class PanelStyle {
         menuText(input, plex, false);
         input.setHintTextColor(DIM);
         input.setBackgroundTintList(null);
-        StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, menuSurface(context, BACK, ACCENT));
-        states.addState(new int[0], menuSurface(context, BACK, LINE));
-        input.setBackground(states);
+        input.setBackground(PopupInk.field(context));
         input.setMinimumHeight(dp(context, 44));
         input.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6));
         input.setImeOptions(input.getImeOptions() | EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -232,7 +229,7 @@ final class PanelStyle {
         Context context = box.getContext();
         box.setButtonDrawable(new InsetDrawable(menuCheck(context), dp(context, 10), 0, dp(context, 10), 0));
         box.setPadding(0, 0, 0, 0);
-        box.setBackground(new ColorDrawable(PANEL));
+        box.setBackground(PopupInk.row(context));
     }
 
     static GradientDrawable menuSurface(Context context, int fill, int border) {

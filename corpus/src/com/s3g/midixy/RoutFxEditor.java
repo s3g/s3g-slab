@@ -13,7 +13,8 @@ import java.util.function.IntToDoubleFunction;
 
 /** Shared effect parameter pages for the stereo returns and the SYNTH bank processors. */
 final class RoutFxEditor {
-    private static final int COLUMNS = 4, TRAVEL = 2048;
+    private static final int TRAVEL = 2048;
+    private final int columns;
 
     static final class Control {
         final RoutPercussionMix.Parameter parameter;
@@ -57,9 +58,10 @@ final class RoutFxEditor {
     RoutFxEditor(GestureActivity owner, LinearLayout panel, String title, List<Control> controls) {
         this.owner = owner;
         this.title = title;
+        columns = controls.size() > 8 ? 5 : 4;
         fields = new Field[controls.size()];
         for (int i = 0; i < fields.length; i++) fields[i] = new Field(i, controls.get(i));
-        RoutParameterField.addGrid(panel, fields, COLUMNS, 94);
+        RoutParameterField.addGrid(panel, fields, columns, 94);
         refresh();
     }
 
@@ -85,7 +87,7 @@ final class RoutFxEditor {
             Field field = fields[focus];
             if (field.change(field.control.read.getAsInt() + step, !adjusted)) adjusted = true;
         } else {
-            int next = RoutParameterField.neighbor(fields, COLUMNS, focus, dx, dy);
+            int next = RoutParameterField.neighbor(fields, columns, focus, dx, dy);
             if (next != focus) select(next);
         }
     }

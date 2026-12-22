@@ -19,7 +19,11 @@ final class GestureScenes {
     private static final int ENGINE_DOMAINS = 36, CELL_TRANSITIONS = 37, CORPUS_ENVELOPES = 38, PHRASE_VERSION = 39, PLATE_DRIFT = 40, TRAVELLING_PLATES = 41, FOUR_CLIPS = 42, SOUND_ASSIGNMENTS = 43, REGION_FIELDS = 44, ENGINE_TRAVEL = 45, PLATE_SCREEN = 46, SIEVE_LAYOUT = 47, VORONOI_SCREEN = 48, FILTER_SCREEN = 49, PLATE_ENGINES = 50, ENGINE_DETAIL = 51, STEREO_INSERTS = 52, FIELD_SPECTRA = 53, CONTACT_ENGINES = 54, POINT_ENGINES = 55, FIELD_GRAINS = 56, GRAIN_WINDOWS = 57, TIME_WINDOWS = 58, MUTATE = 59, SYNTH_FIELDS = 60, SYNTH_PITCH = 61, AMP_SIEVE = 62, AMP_POROSITY = 63, SYNTH_RIGS = 64, SYNTH_SOURCE = 65, PATH_ARTICULATION = 66, PATH_ROUTES = 67;
     private static final int MAX_SAMPLES = GestureEngine.MAX_CAPTURE_MS / 8 + 2;
 
+    private static final int GROUP_PERFORMANCE = 69;
+    private static final int BANK_GROUP_VERSION = 68;
+
     static final class Scene {
+        final RoutBankGroups groups;
         final GestureEngine.Take[] takes;
         final RoutSceneChain.Phrase phrase;
         final int zRange;
@@ -70,6 +74,7 @@ final class GestureScenes {
             this.takes = takes;
             this.percussion = percussion == null ? null : percussion.copy();
             this.synth = synth == null ? null : synth.copy();
+            this.groups = RoutBankGroups.DIRECT;
             this.phrase = RoutSceneChain.Phrase.AUTO;
             this.bpm = bpm;
             this.master = master;
@@ -82,6 +87,7 @@ final class GestureScenes {
         }
 
         private Scene(Scene[] banks, int activeBank, int bpm, int master, RoutPercussionMix.Settings effects) {
+            this.groups = RoutBankGroups.DIRECT;
             this.phrase = RoutSceneChain.Phrase.AUTO;
             this.bpm = bpm;
             this.master = master;
@@ -99,7 +105,8 @@ final class GestureScenes {
             this.activeBank = activeBank;
         }
 
-        private Scene(Scene scene, RoutSceneChain.Phrase phrase) {
+        private Scene(Scene scene, RoutSceneChain.Phrase phrase, RoutBankGroups groups) {
+            this.groups = groups;
             this.phrase = phrase;
             this.takes = scene.takes;
             this.zRange = scene.zRange;
@@ -116,8 +123,12 @@ final class GestureScenes {
             this.banks = scene.banks;
         }
 
+        Scene withGroups(RoutBankGroups setting) {
+            return groups.same(setting) ? this : new Scene(this, phrase, setting);
+        }
+
         Scene withPhrase(RoutSceneChain.Phrase setting) {
-            return phrase.setting() == setting.setting() ? this : new Scene(this, setting);
+            return phrase.setting() == setting.setting() ? this : new Scene(this, setting, groups);
         }
 
         static Scene withBanks(Scene[] banks, int activeBank) {
@@ -166,7 +177,7 @@ final class GestureScenes {
         }
 
         boolean sameEdit(Scene other) {
-            if (zRange != other.zRange || bpm != other.bpm || master != other.master || !effects.same(other.effects)) {
+            if (!groups.same(other.groups) || zRange != other.zRange || bpm != other.bpm || master != other.master || !effects.same(other.effects)) {
                 return false;
             }
             for (int bank = 0; bank < GestureEngine.MIDI_BANKS; bank++) {
@@ -314,18 +325,29 @@ final class GestureScenes {
                 if (key<NoutParameterClip.MIX_BASE && NoutParameterClip.controlOf(key)==NoutSamplePatch.PATH_DEST
                         && clip.lanes.get(key).containsValue(2)) version=PATH_ROUTES;
         }
+        if (!scene.groups.same(RoutBankGroups.DIRECT)) version = BANK_GROUP_VERSION;
+        if (scene.groups.muted(1) || scene.groups.muted(2) || scene.effects.grouped(RoutPercussionMix.Bus.DUCK)) version = GROUP_PERFORMANCE;
+        for (Scene bank : banks) {
+            if (bank.synth == null) continue;
+            for (int key : bank.synth.duckKeys) if (key != 0) version = GROUP_PERFORMANCE;
+            for (NoutParameterClip clip : bank.synth.clips.slots) {
+                if (clip.lanes.ceilingKey(NoutParameterClip.mixKey(0, NoutParameterClip.DUCK)) != null)
+                    version = GROUP_PERFORMANCE;
+            }
+        }
         out.writeInt(version);
         if (version >= LEGACY_PERCUSSION) {
             out.writeByte(banks.length);
             out.writeByte(scene.activeBank);
             out.writeShort(scene.bpm);
             out.writeByte(scene.master);
-            scene.effects.write(out, version >= STEREO_INSERTS);
+            scene.effects.write(out, version >= STEREO_INSERTS, version >= GROUP_PERFORMANCE);
         } else if (version == MULTI_BANK_VERSION) {
             out.writeByte(scene.activeBank);
         }
         for (Scene bank : banks) writeBank(out, bank, version);
         if (version >= PHRASE_VERSION) out.writeShort(scene.phrase.setting());
+        if (version >= BANK_GROUP_VERSION) scene.groups.write(out, version >= GROUP_PERFORMANCE);
     }
 
     private static boolean hasAttackCurves(RoutDrumPatch[] patches) {
@@ -380,6 +402,7 @@ final class GestureScenes {
         if (version >= SYNTH_EFFECT_VERSION && scene.synth != null) {
             scene.synth.effects.write(out);
             for (int send : scene.synth.ensembleSends) out.writeByte(send);
+            if (version >= GROUP_PERFORMANCE) for (int key : scene.synth.duckKeys) out.writeByte(key);
         }
         if (version >= BANK_MUTE_VERSION) out.writeBoolean(scene.muted);
         if (version >= MATERIAL_VERSION && scene.synth != null) {
@@ -428,7 +451,7 @@ final class GestureScenes {
     static Scene read(DataInputStream in) throws IOException {
         if (in.readInt() != MAGIC) throw new IOException("Unsupported scene format");
         int version = in.readInt();
-        if (version < 1 || version > PATH_ROUTES) {
+        if (version < 1 || version > GROUP_PERFORMANCE) {
             throw new IOException("Unsupported scene format");
         }
         Scene result;
@@ -439,7 +462,7 @@ final class GestureScenes {
             int bpm = version >= PERCUSSION_VERSION ? readBpm(in) : RoutPercussion.DEFAULT_BPM;
             int master = version >= PERCUSSION_VERSION ? bounded(in.readUnsignedByte(), 0, 100) : 100;
             RoutPercussionMix.Settings effects = version >= EFFECTS_VERSION
-                    ? RoutPercussionMix.Settings.read(in, version < MIXER_VERSION, version >= STEREO_INSERTS) : RoutPercussionMix.Settings.DEFAULT;
+                    ? RoutPercussionMix.Settings.read(in, version < MIXER_VERSION, version >= STEREO_INSERTS, version >= GROUP_PERFORMANCE) : RoutPercussionMix.Settings.DEFAULT;
             Scene[] banks = new Scene[count];
             int[] oldTempos = new int[count];
             int bankVersion = version >= LEGACY_PERCUSSION ? version : SINGLE_BANK_VERSION;
@@ -461,6 +484,7 @@ final class GestureScenes {
                 throw new IOException("Invalid scene phrase", invalid);
             }
         }
+        if (version >= BANK_GROUP_VERSION) result = result.withGroups(RoutBankGroups.read(in, version >= GROUP_PERFORMANCE));
         if (in.read() != -1) throw new IOException("Unexpected scene data");
         return result;
     }
@@ -554,6 +578,7 @@ final class GestureScenes {
             for (int i = 0; i < synth.ensembleSends.length; i++) {
                 synth.ensembleSends[i] = bounded(in.readUnsignedByte(), 0, 100);
             }
+            if (version >= GROUP_PERFORMANCE) for (int i=0; i<synth.duckKeys.length; i++) synth.duckKeys[i]=bounded(in.readUnsignedByte(),0,100);
             synth.updateMix();
         }
         boolean muted = version >= BANK_MUTE_VERSION && in.readBoolean();

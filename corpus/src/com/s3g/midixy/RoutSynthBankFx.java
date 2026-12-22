@@ -7,6 +7,7 @@ import java.util.Arrays;
 
 /** A shared stereo waveshaper and a three-tap ensemble return for one SYNTH bank. */
 final class RoutSynthBankFx {
+    RoutBankGroups.Ramp groupRamp;
     enum Control {
         ENSEMBLE_LEVEL("RETURN", 0, 100, 45),
         ENSEMBLE_RATE("RATE", 5, 500, 48),
@@ -72,6 +73,9 @@ final class RoutSynthBankFx {
     }
 
     private final float[] dry, delay, reverb, ensemble;
+    // Retain each priority strip's contribution while Drive shapes the sum of the whole bank.
+    private final float[] priorityDry, priorityDelay, priorityReverb, detector;
+    private boolean hasPriority;
     private final float[] lineL, lineR;
     private final float samplesPerMs, rateScale, slew;
     private Settings current;
@@ -86,6 +90,10 @@ final class RoutSynthBankFx {
         delay = new float[dry.length];
         reverb = new float[dry.length];
         ensemble = new float[dry.length];
+        priorityDry = new float[dry.length];
+        priorityDelay = new float[dry.length];
+        priorityReverb = new float[dry.length];
+        detector = new float[dry.length];
         lineL = new float[1 + sampleRate / 24];
         lineR = new float[lineL.length];
         samplesPerMs = sampleRate * .001f;
@@ -120,7 +128,7 @@ final class RoutSynthBankFx {
             Arrays.fill(delay, 0, 2 * frames, 0);
             Arrays.fill(reverb, 0, 2 * frames, 0);
         } else blend = 0f;
-        hasEnsemble = hasDriveSignal = false;
+        hasEnsemble = hasDriveSignal = hasPriority = false;
         Arrays.fill(ensemble, 0, 2 * frames, 0);
     }
 
@@ -132,12 +140,25 @@ final class RoutSynthBankFx {
         add(ensemble, index, left * send, right * send);
     }
 
-    void feedDrive(int index, float left, float right, float delaySend, float reverbSend) {
+    void feedDrive(int index, float left, float right, float delaySend, float reverbSend, float key) {
         if (left == 0f && right == 0f) return;
         hasDriveSignal = true;
         add(dry, index, left, right);
         add(delay, index, left * delaySend, right * delaySend);
         add(reverb, index, left * reverbSend, right * reverbSend);
+        if (RoutPercussionMix.isPriority(key)) {
+            if (!hasPriority) {
+                Arrays.fill(priorityDry, 0);
+                Arrays.fill(priorityDelay, 0);
+                Arrays.fill(priorityReverb, 0);
+                Arrays.fill(detector, 0);
+                hasPriority = true;
+            }
+            add(priorityDry, index, left, right);
+            add(priorityDelay, index, left * delaySend, right * delaySend);
+            add(priorityReverb, index, left * reverbSend, right * reverbSend);
+            add(detector, index, left * key, right * key);
+        }
     }
 
     private static void add(float[] bus, int index, float left, float right) {
@@ -165,10 +186,28 @@ final class RoutSynthBankFx {
             float left = dry[index] * leftGain, right = dry[index + 1] * rightGain;
             ensemble[index] *= leftGain;
             ensemble[index + 1] *= rightGain;
-            if (meters != null) meters.add(bank, frame, left, right);
-            if (effects == null) add(stereo, 2 * frame, left, right);
-            else effects.addSynthBank(frame - start, left, right, delay[index] * leftGain,
-                    delay[index + 1] * rightGain, reverb[index] * leftGain, reverb[index + 1] * rightGain);
+            float group = groupRamp == null ? 1f : groupRamp.at(bank, frame - start);
+            if (meters != null) meters.add(bank, frame, left * group, right * group);
+            if (effects == null) add(stereo, 2 * frame, left * group, right * group);
+            else {
+                int offset = frame - start;
+                float dl = delay[index] * leftGain, dr = delay[index + 1] * rightGain;
+                float rl = reverb[index] * leftGain, rr = reverb[index + 1] * rightGain;
+                if (hasPriority) {
+                    float pl = priorityDry[index] * leftGain, pr = priorityDry[index + 1] * rightGain;
+                    float pdl = priorityDelay[index] * leftGain, pdr = priorityDelay[index + 1] * rightGain;
+                    float prl = priorityReverb[index] * leftGain, prr = priorityReverb[index + 1] * rightGain;
+                    effects.addFeeds(bank, offset, true, pl, pr, detector[index] * leftGain,
+                            detector[index + 1] * rightGain, 0, 0, pdl, pdr, prl, prr);
+                    left -= pl;
+                    right -= pr;
+                    dl -= pdl;
+                    dr -= pdr;
+                    rl -= prl;
+                    rr -= prr;
+                }
+                effects.addFeeds(bank, offset, false, left, right, 0, 0, 0, 0, dl, dr, rl, rr);
+            }
         }
     }
 
@@ -201,6 +240,9 @@ final class RoutSynthBankFx {
                     + tap(lineR, 24 + depth * a)) / 3f;
             float mid = .5f * (left + right), side = .5f * width * (left - right);
             float outL = (mid + side) * level, outR = (mid - side) * level;
+            float group = groupRamp == null ? 1f : groupRamp.at(bank, frame - start);
+            outL *= group;
+            outR *= group;
             if (meters != null) meters.add(bank, frame, outL, outR);
             add(stereo, 2 * frame, outL, outR);
             if (++head == lineL.length) head = 0;

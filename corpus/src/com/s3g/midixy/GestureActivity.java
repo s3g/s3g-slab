@@ -14,6 +14,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.hardware.display.DisplayManager;
 import android.media.AudioManager;
@@ -89,7 +90,7 @@ import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class GestureActivity extends Activity implements RoutModEditor.Host, RoutMidiInput.Listener {
+public final class GestureActivity extends Activity implements RoutModEditor.Host, RoutMidiInput.Listener, RoutDj44.Host {
     private static final String TAG = "S3GNOUT";
     private static final int STICK_SCRUB_POINTER = Integer.MAX_VALUE;
     private static final int CHOOSE_ROUT_FOLDER = 420, OPEN_ROUT_PROJECT = 421;
@@ -167,6 +168,26 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     };
     private final int[] laneColors = COLORS.clone();
 
+    private final Button[] groupMuteButtons = new Button[2];
+    private final TextView[] mixerStripTitles = new TextView[GestureEngine.LANES];
+    private SeekBar outputMainSlider;
+    private TextView outputMainValue;
+    private int mixerBank = -1;
+    private boolean followedMixer;
+    private int touchScreens, openDialogs;
+    private boolean resumed;
+    private RoutDj44.FollowPage pendingFollowPage;
+    private int pendingFollowBank, pendingFollowStrip, pendingPickup;
+    private String pendingFollowControl;
+    private final Runnable showPendingFollow = this::showDjFollow;
+    private RoutDj44 dj44;
+    private String djPort = RoutMidiInput.OFF;
+    private Button djButton;
+    private TextView djInputReadout, djFocusReadout;
+    private RoutSceneLibrary.Entry djScene;
+    private Toast djToast;
+    private boolean djPathsDirty;
+    private final Runnable djTick = this::refreshDj44;
     private GestureEngine engine;
     private GestureEngine[] banks;
     private int activeBank;
@@ -182,6 +203,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private final RoutPercussionAudio percussionAudio = new RoutPercussionAudio(handler, this::refreshAudioOutput,
             () -> handler.post(() -> { if (this.started) toast("SLAB audio output stopped"); }));
     private final RoutPercussion.Clock tempoClock = new RoutPercussion.Clock();
+    private static final String MAIN_LEVEL_LABEL = "MAIN";
+    private Button synthDuck;
     private int masterLevel = 100;
     private TextView audioStatus;
     private Button bankClipButton;
@@ -195,6 +218,13 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             new java.util.EnumMap<>(PercPage.class);
     private RoutMixerNavigation mixerNavigation;
     private BankMeter[] bankMeters;
+    private boolean groupMixPage;
+    private final RoutMixerControl[] bankMixFaders = new RoutMixerControl[RoutModulation.CROSSFADE - RoutModulation.MIX_BASE + 1];
+    private final Button[] bankMuteButtons = new Button[GestureEngine.MIDI_BANKS];
+    private Button crossEnable;
+    private RoutMixerControl activeBankFader;
+    private SeekBar outputBankSlider;
+    private TextView outputBankValue;
     private final Runnable meterUpdate = this::refreshBankMeters;
     private RoutModPatchView modPatch;
     private LinearLayout modReminder;
@@ -256,6 +286,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private Button sieveLayoutTab, sieveResponseTab, sieveResponse;
     private LinearLayout sieveLayoutControls, sieveResponseControls;
     private ScrollView sieveScroll;
+    private LinearLayout sieveMapColumn, sieveSpacingRow;
     private boolean configuringSieve;
     private int pickedHole;
     private Button sieveHole;
@@ -351,6 +382,11 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private Button ccOutput;
     private SurfaceView surface;
     private GestureRingsView rings;
+    private FrameLayout ringsPanel;
+    private GestureEngine.GroupLoop[] groupLoops;
+    private final Button[][] loopButtons = new Button[2][6];
+    private final TextView[] loopStatus = new TextView[2];
+    private final long[] loopUiState = {-1,-1};
     private GestureSpaceView space;
     private Button fieldTab, ringsTab, spaceTab, pitchSpaceTab, pressureSpaceTab;
     private LinearLayout synthSpaceModes;
@@ -531,6 +567,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         midiMap = GestureMidiMap.fromPreference(
                 getPreferences(MODE_PRIVATE).getBoolean("midiPaired", true),
                 getPreferences(MODE_PRIVATE).getString("midiCc7", null));
+        groupMixPage = getPreferences(MODE_PRIVATE).getBoolean("bankMixGroupsTab", false);
         showHelpers = getPreferences(MODE_PRIVATE).getBoolean("showHelpers", true);
         tempoClock.reset(SystemClock.uptimeMillis(), getPreferences(MODE_PRIVATE)
                 .getInt("globalBpm", RoutPercussion.DEFAULT_BPM));
@@ -546,6 +583,9 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         banks = new GestureEngine[thorBuild() ? GestureEngine.MIDI_BANKS : 1];
         for (int i = 0; i < banks.length; i++) banks[i] = new GestureEngine(i, tempoClock);
         engine = banks[0];
+        groupLoops = new GestureEngine.GroupLoop[] {
+                new GestureEngine.GroupLoop(banks, 1), new GestureEngine.GroupLoop(banks, 2)
+        };
         Arrays.fill(bankSelections, -1);
         Arrays.fill(laneEditorSelections, -1);
         Arrays.fill(bankPads, -1);
@@ -562,10 +602,16 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             midiOutChoice = getPreferences(MODE_PRIVATE).getString("midiOutPort", RoutMidiInput.AUTOMATIC);
             midiInLabel = getPreferences(MODE_PRIVATE).getString("midiInLabel", "");
             midiOutLabel = getPreferences(MODE_PRIVATE).getString("midiOutLabel", "");
+            dj44 = new RoutDj44(banks, this, groupLoops);
+            dj44.followOnThor = getPreferences(MODE_PRIVATE).getBoolean("dj44Follow", false);
+            boolean pathPercent = getPreferences(MODE_PRIVATE).getBoolean("dj44PercentDisplay", true);
+            dj44.setDisplayScales(pathPercent, getPreferences(MODE_PRIVATE).getBoolean("dj44BankPercent", pathPercent));
+            djPort = getPreferences(MODE_PRIVATE).getString("dj44Port", RoutMidiInput.OFF);
             readLearnedMappings();
             if (midiManager != null) {
                 midiInput = new RoutMidiInput(midiManager, handler, this);
                 midiInput.select(midiInChoice);
+                midiInput.surface(djPort);
             }
             setVolumeControlStream(AudioManager.STREAM_MUSIC);
             thorDisplays = getSystemService(DisplayManager.class);
@@ -635,6 +681,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (midiManager != null) midiManager.registerDeviceCallback(deviceCallback, handler);
         if (midiInput != null) midiInput.start();
         refreshMidiIo();
+        refreshDj44();
         scanMidi();
         syncPercussionAudio();
         if (bankMeters != null) {
@@ -644,6 +691,18 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         refreshPercussionPanel();
         refreshEditor();
         if (sampleEditorLane >= 0 || clipTimeline != null) nextFrame();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        touchScreens = 0;
+        cancelDjFollow();
+        super.onPause();
     }
 
     @Override protected void onStop() {
@@ -673,6 +732,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (midiManager != null) midiManager.unregisterDeviceCallback(deviceCallback);
         midiLearn = null;
         handler.removeCallbacks(midiIoTick);
+        handler.removeCallbacks(djTick);
         if (midiInput != null) midiInput.stop();
         if (thorDisplays != null) {
             thorDisplays.unregisterDisplayListener(thorDisplayListener);
@@ -704,6 +764,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         MidiDeviceInfo[] devices = midiDevices();
         List<RoutMidiInput.Endpoint> outputs = RoutMidiInput.endpoints(devices, false);
         refreshUsbMidiAvailability(devices, outputs);
+        outputs.removeIf(port -> port.key.equals(djPort));
         boolean automatic = midiOutChoice.equals(RoutMidiInput.AUTOMATIC);
         if (midiOutChoice.equals(RoutMidiInput.OFF)) {
             handler.removeCallbacks(retry);
@@ -846,6 +907,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                     new RoutThorPresentation(this, display, thorControls);
             presentation.setOnDismissListener(dialog -> {
                 if (thorPresentation == presentation) {
+                    touchScreens &= ~2;
                     thorPresentation = null;
                     if (recordingMode == RecordingMode.BOTH) stopRecording();
                 }
@@ -861,6 +923,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     }
 
     private void stopThorPresentation() {
+        touchScreens &= ~2;
         RoutThorPresentation presentation = thorPresentation;
         thorPresentation = null;
         if (presentation != null) presentation.dismiss();
@@ -923,8 +986,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (thorBuild()) {
             modulationMixer.update(banks, learnedMappings, midiModulation, now);
             if (modPatch != null) modPatch.showActivity(modulationMixer);
-            if (mixerNavigation != null && bankMeters == null) {
-                mixerNavigation.showModulation(activeBank, engine.synthMode(), modulationMixer);
+            if (mixerNavigation != null && bankMeters == null && mixerBank >= 0) {
+                mixerNavigation.showModulation(mixerBank, banks[mixerBank].synthMode(), modulationMixer);
             }
             if (drumEditor != null) drumEditor.showModulation(activeBank, modulationMixer);
         }
@@ -1178,14 +1241,14 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         int primary = next == SetupDesk.FILES ? 0 : next == SetupDesk.RECORD ? 3 : -1;
         for (int i = 0; i < 4; i++) {
             setupPrimary.getChildAt(i).setVisibility(home || i == primary ? View.VISIBLE : View.INVISIBLE);
-            setupMidi.getChildAt(i).setVisibility(home || next == SetupDesk.IO && i == 0
-                    || next == SetupDesk.MONITOR && i == 3 ? View.VISIBLE : View.INVISIBLE);
+            setupMidi.getChildAt(i).setVisibility(home || next == SetupDesk.MONITOR && i == 3 ? View.VISIBLE : View.INVISIBLE);
         }
         setText((Button)setupPrimary.getChildAt(0), next == SetupDesk.FILES ? "Back" : "Files");
         setText((Button)setupPrimary.getChildAt(3), next == SetupDesk.RECORD ? "Back" : "Record");
-        setText((Button)setupMidi.getChildAt(0), next == SetupDesk.IO ? "Back" : "MIDI I/O");
+        setText((Button)setupMidi.getChildAt(0), "MIDI I/O");
         setText((Button)setupMidi.getChildAt(3), next == SetupDesk.MONITOR ? "Back" : "MIDI Monitor");
-        setupMidi.setVisibility(home || midi ? View.VISIBLE : View.GONE);
+        setupPrimary.setVisibility(next == SetupDesk.IO ? View.GONE : View.VISIBLE);
+        setupMidi.setVisibility(home || next == SetupDesk.MONITOR ? View.VISIBLE : View.GONE);
         setupFileActions.setVisibility(next == SetupDesk.FILES ? View.VISIBLE : View.GONE);
         setupShareActions.setVisibility(next == SetupDesk.FILES ? View.VISIBLE : View.GONE);
         setupRecordActions.setVisibility(next == SetupDesk.RECORD ? View.VISIBLE : View.GONE);
@@ -1200,10 +1263,22 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     }
 
     private void buildMidiIo(LinearLayout setup) {
-        LinearLayout panel = controlPanel(LinearLayout.VERTICAL);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
         addMidiIoRow(panel, true);
+        // Back shares the original MIDI I/O slot. The preset and its readout stay alongside it.
+        LinearLayout surfaceRow = controlPanel(LinearLayout.HORIZONTAL);
+        surfaceRow.setGravity(Gravity.CENTER_VERTICAL);
+        action(surfaceRow, "Back", this::toggleMidiIo);
+        djButton = action(surfaceRow, "DJ44", this::chooseDj44);
+        djInputReadout = label("", 12, MUTED);
+        djInputReadout.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams readout = new LinearLayout.LayoutParams(0, -2, 2);
+        readout.leftMargin = dp(10);
+        surfaceRow.addView(djInputReadout, readout);
+        addPanelBelow(panel, surfaceRow, -1);
         addMidiIoRow(panel, false);
-        addPanelBelow(setup, panel, -1);
+        setup.addView(panel, new LinearLayout.LayoutParams(-1, -2));
         panel.setVisibility(View.GONE);
         midiIoPanel = panel;
     }
@@ -1243,6 +1318,11 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         handler.removeCallbacks(midiIoTick);
         if (!started || midiIoPanel == null || activeThorPage != THOR_SETUP || bankPickerVisible
                 || midiIoPanel.getVisibility() != View.VISIBLE) return;
+        setText(djButton, RoutMidiInput.OFF.equals(djPort) ? "DJ44 · Off"
+                : midiInput != null && midiInput.feedbackReady() ? "DJ44 · Connected"
+                : midiInput != null && midiInput.surfaceReceived() ? "DJ44 · Input only" : "DJ44 · Waiting");
+        boolean useDj44 = dj44 != null && !RoutMidiInput.OFF.equals(djPort);
+        setText(djInputReadout, useDj44 ? dj44.inputReadout() : "Select the DJ44 port");
         setText(midiInButton, midiChoiceName(true, midiInChoice, midiInLabel));
         setText(midiOutButton, midiChoiceName(false, midiOutChoice, midiOutLabel));
         setText(midiInStatus, midiInput == null ? "Android MIDI unavailable" : midiInput.status());
@@ -1264,6 +1344,251 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         setText(view, prefix + "  " + count);
         int color = last > 0 && now - last < 450 ? PanelStyle.ACCENT : MUTED;
         if (view.getCurrentTextColor() != color) view.setTextColor(color);
+    }
+
+    private void chooseDj44() {
+        List<RoutMidiInput.Endpoint> ports = RoutMidiInput.endpoints(midiDevices(), true);
+        ArrayList<String> keys = new ArrayList<>(), labels = new ArrayList<>();
+        keys.add(RoutMidiInput.OFF);
+        labels.add("Off");
+        for (RoutMidiInput.Endpoint port : ports) {
+            if (port.number >= port.device.getInputPortCount() || RoutMidiInput.matches(ports, port.key) != 1) continue;
+            keys.add(port.key);
+            labels.add(port.label);
+        }
+        menu().setTitle("DJ44 · controller and feedback port")
+                .setSingleChoiceItems(labels.toArray(new String[0]), keys.indexOf(djPort), (dialog, index) -> {
+                    dialog.dismiss();
+                    String next = keys.get(index);
+                    if (djPort.equals(next)) return;
+                    if (midiEndpoint != null && midiEndpoint.key.equals(next) || midiOpeningPort != null) closeMidi();
+                    dj44.disconnect(SystemClock.uptimeMillis());
+                    djPort = next;
+                    getPreferences(MODE_PRIVATE).edit().putString("dj44Port", next).apply();
+                    if (midiInput != null) midiInput.surface(next);
+                    scanMidi();
+                    refreshDj44();
+                    refreshMidiIo();
+                }).setNeutralButton("LCD scale", (dialog, which) -> chooseDjDisplayScale())
+                .setPositiveButton("Follow on Thor · " + (dj44.followOnThor ? "On" : "Off"), (dialog, which) ->
+                        menu().setTitle("Follow on Thor").setSingleChoiceItems(new String[]{"Off", "On"},
+                                dj44.followOnThor ? 1 : 0, (choice, index) -> {
+                                    dj44.followOnThor = index == 1;
+                                    getPreferences(MODE_PRIVATE).edit().putBoolean("dj44Follow", dj44.followOnThor).apply();
+                                }).setNegativeButton("Cancel", null).show())
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void chooseDjDisplayScale() {
+        String[] layers = {"Playheads  ·  " + scaleName(dj44.percentDisplay()),
+                "Banks (Shift)  ·  " + scaleName(dj44.bankPercentDisplay()), "Test displays + bars"};
+        menu().setTitle("DJ44 LCD scale").setItems(layers, (dialog, layer) -> {
+            if (layer == 2) {
+                if (midiInput == null || !midiInput.feedbackReady()) {
+                    toast("DJ44 feedback unavailable · check the DJ44 port");
+                    return;
+                }
+                dj44.testDisplays(SystemClock.uptimeMillis());
+                toast("02 / 06 · left bar low, right high. Hold Shift to swap bars.");
+                return;
+            }
+            boolean bank = layer == 1;
+            boolean selected = bank ? dj44.bankPercentDisplay() : dj44.percentDisplay();
+            String[] scales = {scaleName(true), scaleName(false)};
+            menu().setTitle(bank ? "Banks · match hardware Shift scale" : "Playheads · match hardware scale")
+                    .setSingleChoiceItems(scales, selected ? 0 : 1, (choice, index) -> {
+                        choice.dismiss();
+                        boolean pathPercent = bank ? dj44.percentDisplay() : index == 0;
+                        boolean bankPercent = bank ? index == 0 : dj44.bankPercentDisplay();
+                        dj44.setDisplayScales(pathPercent, bankPercent);
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("dj44PercentDisplay", pathPercent)
+                                .putBoolean("dj44BankPercent", bankPercent).apply();
+                        refreshDj44();
+                    }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    private static String scaleName(boolean percent) {
+        return percent ? "1 · Percent" : "9 · Direct";
+    }
+
+    private void refreshDj44() {
+        handler.removeCallbacks(djTick);
+        boolean enabled = started && dj44 != null && midiInput != null && !RoutMidiInput.OFF.equals(djPort);
+        boolean connected = enabled && midiInput.surfaceReceived();
+        if (djFocusReadout != null && connected != (djFocusReadout.getVisibility() == View.VISIBLE)) {
+            djFocusReadout.setVisibility(connected ? View.VISIBLE : View.GONE);
+            deckFocusChanged();
+        }
+        if (!enabled) return;
+        long now = SystemClock.uptimeMillis();
+        dj44.tick(now);
+        if (midiInput.feedbackReady()) dj44.refresh();
+        handler.postDelayed(djTick, 80);
+    }
+
+    @Override public RoutDj44.FollowPage openStripPage() {
+        if (mixerPage == PercPage.EQ) return RoutDj44.FollowPage.EQ;
+        if (mixerPage == PercPage.MIX) return RoutDj44.FollowPage.MIX;
+        if (mixerPage == PercPage.SENDS) return RoutDj44.FollowPage.SENDS;
+        return null;
+    }
+
+    private boolean canFollowDj(RoutDj44.FollowPage page) {
+        return resumed && touchScreens == 0 && openDialogs == 0
+                && !sceneWorkPending && transformEditor == null && upperSurfaces != null && (dj44.followOnThor || page == openStripPage());
+    }
+
+    @Override public void follow(RoutDj44.FollowPage page, int bank, int strip, String control, int pickup) {
+        if (!canFollowDj(page)) return;
+        if (pendingFollowPage == null) upperSurfaces.postOnAnimation(showPendingFollow);
+        pendingFollowPage = page;
+        pendingFollowBank = bank;
+        pendingFollowStrip = strip;
+        pendingFollowControl = control;
+        pendingPickup = pickup;
+    }
+
+    private void cancelDjFollow() {
+        if (pendingFollowPage != null) upperSurfaces.removeCallbacks(showPendingFollow);
+        pendingFollowPage = null;
+    }
+
+    private void showDjFollow() {
+        RoutDj44.FollowPage target = pendingFollowPage;
+        pendingFollowPage = null;
+        if (target == null || !canFollowDj(target)) return;
+        int bank = pendingFollowBank;
+        if (target == RoutDj44.FollowPage.BANKS || target == RoutDj44.FollowPage.GROUPS) {
+            boolean groups = target == RoutDj44.FollowPage.GROUPS;
+            if (bankMeters == null || groupMixPage != groups) showBankMixer(groups, true);
+        } else {
+            PercPage page = target == RoutDj44.FollowPage.EQ ? PercPage.EQ
+                    : target == RoutDj44.FollowPage.SENDS ? PercPage.SENDS : PercPage.MIX;
+            if (mixerBank != bank || mixerPage != page) showStripMixer(bank, page, true);
+        }
+        if (mixerNavigation != null) mixerNavigation.indicate(pendingFollowStrip, pendingFollowControl, pendingPickup);
+    }
+
+    void dialogShowing(boolean showing) {
+        openDialogs += showing ? 1 : -1;
+        if (showing) cancelDjFollow();
+    }
+
+    @Override public void deckFocusChanged() {
+        if (djFocusReadout == null) return;
+        if (djFocusReadout.getVisibility() == View.VISIBLE) {
+            setText(djFocusReadout, "L " + dj44.focusLabel(0) + "   R " + dj44.focusLabel(1));
+        }
+        for (int strip = 0; strip < mixerStripTitles.length; strip++) {
+            if (mixerStripTitles[strip] != null) setMixerStripTitle(mixerStripTitles[strip], strip);
+        }
+        refreshLanes();
+    }
+
+    private String djDeckMark(int lane) {
+        return djFocusReadout != null && djFocusReadout.getVisibility() == View.VISIBLE
+                ? dj44.deckMark(activeBank, lane) : "";
+    }
+
+    @Override public int mainLevel() { return masterLevel; }
+
+    @Override public void setMainLevel(int percent) {
+        if (masterLevel == percent) return;
+        masterLevel = percent;
+        percussionAudio.setMaster(percent);
+        if (outputMainSlider != null) {
+            outputMainSlider.setProgress(percent);
+            setText(outputMainValue, percent + "%");
+        }
+        getPreferences(MODE_PRIVATE).edit().putInt("percMaster", percent).apply();
+        scheduleWorkingSession();
+    }
+
+    @Override public RoutBankGroups groups() { return percussionAudio.bankGroups; }
+
+    @Override public void mix(int target, int percent) { changeMixTarget(target, percent); }
+
+    @Override public boolean feedback(int deck, int cc, int value) { return midiInput.feedback(deck, cc, value); }
+
+    @Override public void pathsChanged() {
+        if (ringsMode) refreshGroupLoops();
+        djPathsDirty = true;
+        scheduleWorkingSession();
+        nextFrame();
+    }
+
+    @Override public void toggleStripMute(int bank, int strip) {
+        GestureEngine target = banks[bank];
+        if (!target.noteMode()) return;
+        rememberUndo();
+        target.toggleStripMute(strip);
+        if (bank == mixerBank && mixerNavigation != null && bankMeters == null)
+            mixerNavigation.showStripMute(strip, target.stripMuted(strip), RECORD);
+        if (target.synthMode()) updateSynthOutput(bank);
+        scheduleWorkingSession();
+        nextFrame();
+    }
+
+    @Override public void stripChanged(int bank, int strip, String control, int value) {
+        if (banks[bank].synthMode()) updateSynthOutput(bank);
+        if (bank == mixerBank && mixerNavigation != null && bankMeters == null)
+            mixerNavigation.readValue(strip, control, value);
+        scheduleWorkingSession();
+        nextFrame();
+    }
+
+    @Override public void scenes(int direction) {
+        if (sceneWorkPending) return;
+        if (direction == 0) {
+            if (djScene != null) recallScene(djScene);
+            return;
+        }
+        if (sceneEntries.isEmpty()) {
+            runSceneWork("Could not browse scenes", scenes::list, entries -> {
+                sceneEntries = entries;
+                if (entries.isEmpty()) toast("Save a scene first");
+                else highlightDjScene(direction);
+            });
+        } else highlightDjScene(direction);
+    }
+
+    private void highlightDjScene(int direction) {
+        RoutSceneLibrary.Entry from = djScene == null ? currentScene : djScene;
+        int index = direction > 0 ? -1 : 0;
+        for (int i = 0; from != null && i < sceneEntries.size(); i++) {
+            if (from.file.equals(sceneEntries.get(i).file)) { index = i; break; }
+        }
+        index = Math.floorMod(index + direction, sceneEntries.size());
+        djScene = sceneEntries.get(index);
+        scenePageIndex = index / SCENES_PER_PAGE;
+        refreshScenePage(false);
+        setText(touchReadout, "Browse · " + djScene.name);
+        if (djToast != null) djToast.cancel();
+        djToast = Toast.makeText(this, "Browse · " + djScene.name, Toast.LENGTH_SHORT);
+        djToast.show();
+    }
+
+    void controllerTouch(MotionEvent event, boolean lower) {
+        int bit = lower ? 2 : 1;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touchScreens |= bit;
+                cancelDjFollow();
+                if (mixerNavigation != null) mixerNavigation.clearIndicator();
+                break;
+            case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
+                touchScreens &= ~bit;
+                break;
+        }
+        if (controller != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            controller.clearFocus();
+            if (scrubLane != null) controllerSticks(0, rightStickX, rightStickY);
+        }
+    }
+
+    @Override public void feedbackOpened() {
+        if (dj44 != null) dj44.invalidateFeedback();
     }
 
     private void chooseMidiIo(boolean input) {
@@ -1319,6 +1644,11 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private void onFrame(long frameTimeNanos) {
         framePending = false;
         long now = SystemClock.uptimeMillis();
+        if (djPathsDirty) {
+            djPathsDirty = false;
+            refreshLanes();
+            refreshEditor();
+        }
         boolean sticksMoving = tickController(now);
         advanceChain(now);
         boolean active = chainCursor != null && !chainCursor.paused() || engine.capturingSynthKeys();
@@ -1348,8 +1678,9 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         }
         boolean clipVisible = clipTimeline != null && clipTimeline.advance(now);
         boolean clipMixerVisible = mixerNavigation != null && bankMeters == null
-                && (mixerPage == PercPage.MIX || mixerPage == PercPage.SENDS) && engine.synthMode() && engine.synth.clips.playing
-                && !engine.synth.clipPaused() && engine.synth.clips.current().lanes.ceilingKey(NoutParameterClip.MIX_BASE) != null;
+                && (mixerPage == PercPage.MIX || mixerPage == PercPage.SENDS) && mixerBank >= 0
+                && banks[mixerBank].synthMode() && banks[mixerBank].synth.clips.playing
+                && !banks[mixerBank].synth.clipPaused() && banks[mixerBank].synth.clips.current().lanes.ceilingKey(NoutParameterClip.MIX_BASE) != null;
         if (active || sticksMoving || clipVisible || clipMixerVisible || sampleEditorLane >= 0 && engine.synthMode()
                 && engine.synth.clips.playing && !engine.synth.clipPaused() && engine.synth.clips.current().playsPath(sampleEditorLane)) nextFrame();
     }
@@ -1363,7 +1694,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        controllerTouch(event);
+        controllerTouch(event, false);
         return super.dispatchTouchEvent(event);
     }
 
@@ -1377,7 +1708,12 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         else super.onBackPressed();
     }
 
-    ViewGroup chainNavigationPanel() { return chainOverlay || editingOutput ? (ViewGroup) upperPanel : null; }
+    private boolean sieveResponseOpen() {
+        return configuringSieve && sieveResponseControls.getVisibility() == View.VISIBLE;
+    }
+    ViewGroup controllerUpperPanel() {
+        return chainOverlay || editingOutput || sieveResponseOpen() ? (ViewGroup) upperPanel : null;
+    }
 
     void invalidateUpperFocus() {
         if (upperSurfaces != null) upperSurfaces.invalidate();
@@ -1407,7 +1743,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                 else if (press && editingOutput) closeUpperPanel();
                 else if (press && bankPickerVisible) setBankPickerVisible(false);
                 else if (press && bankMeters != null) closeBankMixer();
-                else if (press && modPatch != null) closeUpperPanel();
+                else if (press && mixerPanelOpen() && !bankPickerVisible) closeStripMixer();
+            else if (press && modPatch != null) closeUpperPanel();
                 else if (press && mixerPanelOpen()) selectNotePage(PercPage.SOUND);
                 else if (press && selection >= 0 && fieldMode() && !grouping
                         && !creatingPath() && activeThorPage != THOR_CREATE) armTakeover(selection);
@@ -1548,7 +1885,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
     private void invalidateSurface() {
         if (spaceMode) space.invalidate();
-        else if (ringsMode) rings.invalidate();
+        else if (ringsMode) { rings.invalidate(); refreshGroupLoops(); }
         else surface.invalidate();
     }
 
@@ -1639,7 +1976,13 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
         surface = new SurfaceView();
         rings = new GestureRingsView(this, engine, laneColors, this::ringChanged);
-        rings.setVisibility(View.GONE);
+        ringsPanel = new FrameLayout(this);
+        ringsPanel.addView(rings, new FrameLayout.LayoutParams(-1, -1));
+        if (thorBuild()) {
+            addGroupLoopColumn(0);
+            addGroupLoopColumn(1);
+        }
+        ringsPanel.setVisibility(View.GONE);
         space = new GestureSpaceView(this, engine, laneColors);
         space.setVisibility(View.GONE);
         FrameLayout surfaces = new FrameLayout(this) {
@@ -1650,7 +1993,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         };
         upperSurfaces = surfaces;
         surfaces.addView(surface, new FrameLayout.LayoutParams(-1, -1));
-        surfaces.addView(rings, new FrameLayout.LayoutParams(-1, -1));
+        surfaces.addView(ringsPanel, new FrameLayout.LayoutParams(-1, -1));
         surfaces.addView(space, new FrameLayout.LayoutParams(-1, -1));
         if (thor) {
             buildModReminder(surfaces);
@@ -1712,7 +2055,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         clearAllButton.setContentDescription(thor ? "Clear recorded loops in this bank" : "Clear all recorded loops");
         clearAllButton.setOnClickListener(view -> {
             if (engine.hasRecordedPaths()) rememberUndo();
-            engine.clearRecordedLoops();
+            engine.clearRecordedLoops(SystemClock.uptimeMillis());
             selection = -1;
             setGrouping(false);
             closePathBuilder();
@@ -1769,6 +2112,12 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             LinearLayout status = new LinearLayout(this);
             status.setGravity(Gravity.CENTER_VERTICAL);
             status.addView(connection, new LinearLayout.LayoutParams(0, -1, 1));
+            djFocusReadout = label("", 12, INK);
+            djFocusReadout.setSingleLine();
+            djFocusReadout.setGravity(Gravity.CENTER);
+            djFocusReadout.setPadding(dp(5), 0, dp(5), 0);
+            djFocusReadout.setVisibility(View.GONE);
+            status.addView(djFocusReadout, new LinearLayout.LayoutParams(-2, -1));
             touchReadout.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             touchReadout.setSingleLine();
             touchReadout.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -2028,6 +2377,10 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     @Override public void cc(String port, int source, int value) {
         midiReceived++;
         midiLastRx = SystemClock.uptimeMillis();
+        if (port.equals(djPort) && dj44 != null) {
+            dj44.cc(source, value, midiLastRx);
+            return;
+        }
         int[] values = midiModulation.get(port);
         if (values == null) {
             values = new int[2048];
@@ -2040,10 +2393,23 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             midiLearn = null;
             armed.gotCc(port, source);
         }
+        if (armed == null) {
+            for (RoutModulation.Mapping mapping : learnedMappings) {
+                if (RoutModulation.mixTarget(mapping.target) && mapping.source == source && port.equals(mapping.port)) {
+                    int percent = Math.round(mapping.low + (mapping.high - mapping.low) * value / 127f);
+                    changeMixTarget(mapping.target, percent);
+                }
+            }
+        }
         if (!learnedMappings.isEmpty()) nextFrame();
     }
 
     @Override public void disconnected(String port) {
+        if (port.equals(djPort) && dj44 != null) {
+            cancelDjFollow();
+            dj44.disconnect(SystemClock.uptimeMillis());
+            if (started) nextFrame();
+        }
         if (midiModulation.remove(port) != null && started) nextFrame();
     }
 
@@ -2511,11 +2877,17 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             final int spacing = i;
             spacingButtons[i] = action(spacings, SlabSieveLayout.SPACING_NAMES[i], () -> chooseSieveSpacing(spacing));
         }
+        LinearLayout tabs = controlPanel(LinearLayout.HORIZONTAL);
+        panel.addView(tabs);
+        sieveLayoutTab = action(tabs, "Openings", () -> showSieveTab(false));
+        sieveResponseTab = action(tabs, "Response", () -> showSieveTab(true));
+        sieveSpacingRow = spacings;
         panel.addView(spacings);
         LinearLayout body = controlPanel(LinearLayout.HORIZONTAL);
         panel.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         sievePreview = new SieveMapView();
         LinearLayout map = controlPanel(LinearLayout.VERTICAL);
+        sieveMapColumn = map;
         body.addView(map, new LinearLayout.LayoutParams(0, -1, 1));
         map.addView(sievePreview, new LinearLayout.LayoutParams(-1, 0, 1));
         if (showHelpers) {
@@ -2527,10 +2899,6 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         LinearLayout.LayoutParams sideSize = new LinearLayout.LayoutParams(0, -1, 1.2f);
         sideSize.leftMargin = dp(12);
         body.addView(side, sideSize);
-        LinearLayout tabs = controlPanel(LinearLayout.HORIZONTAL);
-        side.addView(tabs);
-        sieveLayoutTab = action(tabs, "Openings", () -> showSieveTab(false));
-        sieveResponseTab = action(tabs, "Response", () -> showSieveTab(true));
         sieveScroll = new ScrollView(this);
         side.addView(sieveScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout pages = controlPanel(LinearLayout.VERTICAL);
@@ -2543,22 +2911,25 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         sieveResponseControls.addView(modeRow);
         sieveResponse = action(modeRow, "Response", this::chooseSieveResponse);
         SlabScreen screen = engine.synth.screen;
-        sievePorosity=addUpperSlider(sieveResponseControls,"POROSITY",0,100,screen.amp.porosity,
+        LinearLayout responseCards = controlPanel(LinearLayout.HORIZONTAL);
+        responseCards.setBaselineAligned(false);
+        addPanelBelow(sieveResponseControls, responseCards, -1);
+        sievePorosity=addSliderCard(responseCards,"POROSITY",0,100,screen.amp.porosity,
                 v -> v+"%", v -> {
                     SlabScreen s=engine.synth.screen;
                     s.amp=new SlabScreen.Amp(v,s.amp.fadeWidth,s.amp.curve,s.amp.dip);
                     refreshAmpLevels(s.amp);
                     sievePreview.invalidate();
                     nextFrame();
-                });
+                }, true);
         sievePorosity.enableReset(SlabScreen.Amp.DEFAULT.porosity);
-        sieveFadeWidth=addUpperSlider(sieveResponseControls,"EDGE WIDTH",0,100,screen.amp.fadeWidth,
+        sieveFadeWidth=addSliderCard(responseCards,"EDGE WIDTH",0,100,screen.amp.fadeWidth,
                 v -> v+"%", v -> {
                     SlabScreen s=engine.synth.screen;
                     s.amp=new SlabScreen.Amp(s.amp.porosity,v,s.amp.curve,s.amp.dip);
                     sievePreview.invalidate();
                     nextFrame();
-                });
+                }, true);
         sieveFadeWidth.enableReset(SlabScreen.Amp.DEFAULT.fadeWidth);
         sieveAmpOptions=controlPanel(LinearLayout.HORIZONTAL);
         sieveResponseControls.addView(sieveAmpOptions);
@@ -2582,24 +2953,24 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         sieveAmpLevels=label("",13,INK);
         sieveAmpLevels.setPaddingRelative(dp(8),dp(4),dp(8),dp(4));
         addPanelBelow(sieveResponseControls,sieveAmpLevels,-1);
-        sieveCutoff = addUpperSlider(sieveResponseControls, "CUTOFF", 0, 100, screen.cutoff,
-                v -> SlabScreen.cutoffHz(v) + " Hz", v -> { engine.synth.screen.cutoff = v; nextFrame(); });
+        sieveCutoff = addSliderCard(responseCards, "CUTOFF", 0, 100, screen.cutoff,
+                v -> SlabScreen.cutoffHz(v) + " Hz", v -> { engine.synth.screen.cutoff = v; nextFrame(); }, true);
         sieveCutoff.enableReset(SlabScreen.DEFAULT_CUTOFF);
         String[] names = {"SENSITIVITY", "DECAY", "SPACING", "WIDTH", "MEMORY", "TAIL"};
         for (int i = 0; i < names.length; i++) {
             final int id = i;
-            sieveShape[i] = addUpperSlider(sieveResponseControls, names[i], 0, 100, i % 2 == 0 ? screen.amount : screen.shape,
+            sieveShape[i] = addSliderCard(responseCards, names[i], 0, 100, i % 2 == 0 ? screen.amount : screen.shape,
                     v -> id == 1 ? SlabScreen.decayMs(v) + " ms" : id == 4 ? SlabScreen.memoryMs(v) + " ms"
                     : id == 5 ? SlabScreen.tailMs(v) + " ms" : id == 2 ? Math.round(3+.21f*v) + " st" : v + "%",
-                    v -> { if (id % 2 == 0) engine.synth.screen.amount = v; else engine.synth.screen.shape = v; nextFrame(); });
+                    v -> { if (id % 2 == 0) engine.synth.screen.amount = v; else engine.synth.screen.shape = v; nextFrame(); }, true);
             sieveShape[i].enableReset(50);
         }
-        configSize = addUpperSlider(sieveLayoutControls, "SIZE", 0, 100, screen.opening, v -> v + "%", v -> {
+        configSize = addSliderCard(sieveLayoutControls, "SIZE", 0, 100, screen.opening, v -> v + "%", v -> {
             engine.synth.screen.opening = v;
             screenOpening.update(v);
             sievePreview.invalidate();
             nextFrame();
-        });
+        }, true);
         configSize.enableReset(SlabScreen.DEFAULT_OPENING);
         LinearLayout cell = controlPanel(LinearLayout.HORIZONTAL);
         sieveLayoutControls.addView(cell);
@@ -2608,11 +2979,11 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             engine.synth.screen.toggle(pickedHole);
             updateSieveConfiguration();
         });
-        holeSize = addUpperSlider(sieveLayoutControls, "HOLE", 25, 150, screen.layout().size(pickedHole), v -> v + "%", v -> {
+        holeSize = addSliderCard(sieveLayoutControls, "HOLE", 25, 150, screen.layout().size(pickedHole), v -> v + "%", v -> {
             engine.synth.screen.resize(pickedHole, v);
             sievePreview.invalidate();
             nextFrame();
-        });
+        }, true);
         holeSize.enableReset(100);
         configuringSieve = true;
         showSieveTab(false);
@@ -2621,6 +2992,12 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     }
 
     private void showSieveTab(boolean response) {
+        sieveSpacingRow.setVisibility(response ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams mapSize = (LinearLayout.LayoutParams) sieveMapColumn.getLayoutParams();
+        if (sieveMapColumn.getChildCount() > 1)
+            sieveMapColumn.getChildAt(1).setVisibility(response ? View.GONE : View.VISIBLE);
+        mapSize.weight = response ? .5f : 1.8f;
+        sieveMapColumn.setLayoutParams(mapSize);
         sieveLayoutControls.setVisibility(response ? View.GONE : View.VISIBLE);
         sieveResponseControls.setVisibility(response ? View.VISIBLE : View.GONE);
         PanelStyle.tab(sieveLayoutTab, !response, PanelStyle.ACCENT);
@@ -2982,6 +3359,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             });
             LinearLayout sources = row(body);
             action(sources,(mode == NoutTransform.BREED ? "Body · " : "Plate · ") + owner.cellLabel(cell), () -> pick(PICK_PLATE));
+            LinearLayout parameters = new LinearLayout(GestureActivity.this);
+            parameters.setBaselineAligned(false);
             if (mode == NoutTransform.CONVOLVE) {
                 action(sources,"IR plate", () -> pick(PICK_IR));
                 action(sources,"IR WAV", () -> {
@@ -2990,11 +3369,11 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                     openFiles(intent,RoutDocuments.DOCUMENTS,OPEN_IMPULSE);
                 });
                 body.addView(label("IR · " + irLabel,13,MUTED));
-                addUpperSlider(body,"IR LENGTH",1,2000,irMs,v->v+" ms",v->{irMs=v; changed();},false).enableReset(500);
-                addUpperSlider(body,"WET MIX",0,100,wet,v->v+"%",v->{wet=v; changed();},false).enableReset(75);
+                addSliderCard(parameters,"IR LENGTH",1,2000,irMs,v->v+" ms",v->{irMs=v; changed();},false).enableReset(500);
+                addSliderCard(parameters,"WET MIX",0,100,wet,v->v+"%",v->{wet=v; changed();},false).enableReset(75);
             } else if (mode == NoutTransform.SELFSIM) {
-                addUpperSlider(body,"MATCH",0,100,match,v->v+"%",v->{match=v; changed();},false).enableReset(65);
-                addUpperSlider(body,"WET MIX",0,100,wet,v->v+"%",v->{wet=v; changed();},false).enableReset(75);
+                addSliderCard(parameters,"MATCH",0,100,match,v->v+"%",v->{match=v; changed();},false).enableReset(65);
+                addSliderCard(parameters,"WET MIX",0,100,wet,v->v+"%",v->{wet=v; changed();},false).enableReset(75);
             } else if (mode == NoutTransform.BREED || mode == NoutTransform.LEARN) {
                 if (mode == NoutTransform.BREED) {
                     action(sources, "Motion · " + (motionCell < 0 ? "Self" : owner.cellLabel(motionCell)), () -> pick(PICK_MOTION));
@@ -3004,16 +3383,17 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                     addMaterialChoice(row(body), "Contour", NoutTransform.Generation.CONTOURS, contour,
                             n -> { contour=n; changed(); });
                 }
-                addUpperSlider(body,mode == NoutTransform.BREED ? "TRANSFER" : "AMOUNT",0,100,transfer,
+                addSliderCard(parameters,mode == NoutTransform.BREED ? "TRANSFER" : "AMOUNT",0,100,transfer,
                         v->v+"%",v->{transfer=v; changed();},false).enableReset(80);
-                addUpperSlider(body,"VARIATION",1,128,variation,Integer::toString,
+                addSliderCard(parameters,"VARIATION",1,128,variation,Integer::toString,
                         v->{variation=v; changed();},false).enableReset(1);
             } else {
-                addUpperSlider(body,"STRETCH",50,400,stretch,v->v+"%",v->{stretch=v; changed();},false).enableReset(160);
+                addSliderCard(parameters,"STRETCH",50,400,stretch,v->v+"%",v->{stretch=v; changed();},false).enableReset(160);
                 if (mode == NoutTransform.PVOC)
-                    addUpperSlider(body,"BLUR",0,100,blur,v->v+"%",v->{blur=v; changed();},false).enableReset(20);
-                else addUpperSlider(body,"PARTIALS",1,64,partials,Integer::toString,v->{partials=v; changed();},false).enableReset(16);
+                    addSliderCard(parameters,"BLUR",0,100,blur,v->v+"%",v->{blur=v; changed();},false).enableReset(20);
+                else addSliderCard(parameters,"PARTIALS",1,64,partials,Integer::toString,v->{partials=v; changed();},false).enableReset(16);
             }
+            addPanelBelow(body, parameters, -1);
             LinearLayout output = row(body);
             if (mode == NoutTransform.CONVOLVE)
                 addMaterialChoice(output,"Tail",new String[]{"Trim","Full"},tail?1:0,n->{tail=n==1; changed();});
@@ -3318,7 +3698,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         scope[0] = action(row, "Fill unassigned", () -> { fill[0] = true; update.run(); });
         scope[1] = action(row, "Overwrite all", () -> { fill[0] = false; update.run(); });
         addPanelBelow(body, row, -1);
-        addUpperSlider(body, "VARIATION", 0, 100, 0, value -> value == 0 ? "IDENTICAL" : value + "%",
+        addSliderCard(body, "VARIATION", 0, 100, 0, value -> value == 0 ? "IDENTICAL" : value + "%",
                 value -> { range[0] = value; update.run(); }, false).enableReset(0);
         body.addView(paths);
         update.run();
@@ -3602,14 +3982,6 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (clip.record(key, tick, before, value, !clipWritten.get(key))) clipWritten.set(key);
     }
 
-    private void editClipMix(RoutSynth synth, int lane, int control, int value) {
-        boolean ensemble = control == NoutParameterClip.ENSEMBLE;
-        int before = ensemble ? synth.ensembleSends[lane] : synth.mix[lane][control];
-        recordControl(synth, NoutParameterClip.mixKey(lane, control), before, value);
-        if (ensemble) synth.setEnsembleSend(lane, value);
-        else synth.setMix(lane, RoutSynth.MIX[control], value);
-        flushMidi(SystemClock.uptimeMillis());
-    }
 
     static String sampleParameterName(NoutSamplePatch.Engine engine, int parameter) {
         if (engine == NoutSamplePatch.Engine.MOTION && parameter == NoutSamplePatch.JITTER) return "JITTER";
@@ -3883,11 +4255,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             movingPercussionNodes = false;
             refreshPercussionPanel();
         }
-        if (page == PercPage.EQ) showMixerEq(melodic);
-        else if (page == PercPage.MIX || page == PercPage.SENDS) {
-            if (melodic) showSynthMixer(page == PercPage.SENDS);
-            else showPercussionMixer(page == PercPage.SENDS);
-        }
+        if (page == PercPage.EQ || page == PercPage.MIX || page == PercPage.SENDS)
+            showStripMixer(activeBank, page, false);
     }
 
     private void toggleSynthKeyboard() {
@@ -3946,82 +4315,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         nextFrame();
     }
 
-    private void showSynthMixer(boolean sends) {
-        RoutSynth synth = engine.synth;
-        LinearLayout strips = openMixer(sends ? PercPage.SENDS : PercPage.MIX);
-        for (int path = 0; path < GestureEngine.LANES; path++) {
-            int lane = path;
-            String address = pathAddress(path);
-            int[] values = synth.mix[path];
-            LinearLayout strip = mixerStrip(strips, path, address, synth.soundName(path), false);
-            if (sends) {
-                for (RoutSynth.Mix bus : new RoutSynth.Mix[] {RoutSynth.Mix.DELAY, RoutSynth.Mix.REVERB}) {
-                    RoutMixerControl knob = mixerControl(bus.name(), address + " " + bus.name(),
-                            false, false, 100, values[bus.ordinal()], 0, value -> value + "%", value -> {
-                                editClipMix(synth, lane, bus.ordinal(), value);
-                            });
-                    mixerNavigation.add(lane, bus.name(), knob);
-                    strip.addView(knob, new LinearLayout.LayoutParams(-1, 0, 1));
-                }
-                RoutMixerControl ensemble = mixerControl("ENSEMBLE", address + " ensemble send",
-                        false, false, 100, synth.ensembleSends[path], 0, value -> value + "%", value -> {
-                            editClipMix(synth, lane, NoutParameterClip.ENSEMBLE, value);
-                        });
-                mixerNavigation.add(lane, "ENSEMBLE", ensemble);
-                strip.addView(ensemble, new LinearLayout.LayoutParams(-1, 0, 1));
-            } else {
-                addMixerLevelPan(strip, lane, address, values[RoutSynth.Mix.LEVEL.ordinal()],
-                        values[RoutSynth.Mix.PAN.ordinal()], value -> {
-                            editClipMix(synth, lane, RoutSynth.Mix.LEVEL.ordinal(), value);
-                        }, value -> {
-                            editClipMix(synth, lane, RoutSynth.Mix.PAN.ordinal(), value);
-                        });
-                addMixerMuteSolo(strip, address, path, null, synth);
-            }
-        }
-        if (!sends) addBankMixerStrip(strips, synth.bankLevel);
-        restoreMixerFocus();
-    }
 
-    private void showMixerEq(boolean melodic) {
-        RoutSynth synth = engine.synth;
-        RoutPercussion kit = engine.percussion;
-        LinearLayout strips = openMixer(PercPage.EQ);
-        RoutMixerEq.Settings[] equalizers = melodic ? synth.equalizers : kit.equalizers;
-        int max = RoutMixerEq.MAX_GAIN;
-        for (int i = 0; i < equalizers.length; i++) {
-            int channel = i;
-            String address = melodic ? pathAddress(channel) : nodeAddress(channel);
-            String sound = melodic ? synth.soundName(channel) : RoutPercussion.SOUNDS[kit.patches[channel].sound].label;
-            LinearLayout strip = mixerStrip(strips, channel, address, sound, false);
-            java.util.function.Consumer<RoutMixerEq.Settings> change = eq -> {
-                if (melodic) {
-                    synth.setEq(channel, eq);
-                    updateSynthOutput(activeBank);
-                } else {
-                    kit.setEq(channel, eq);
-                }
-            };
-            for (RoutMixerEq.Band band : RoutMixerEq.BANDS) {
-                RoutMixerControl knob = mixerControl(band.label, address + " " + band.label + " EQ",
-                        false, true, 2 * max, max + equalizers[channel].gain(band), max,
-                        value -> (value > max ? "+" : "") + (value - max) + " dB",
-                        value -> change.accept(equalizers[channel].edit(band, value - max)));
-                mixerNavigation.add(channel, band.name(), knob);
-                strip.addView(knob, new LinearLayout.LayoutParams(-1, 0, 1));
-                if (band == RoutMixerEq.Band.MID) {
-                    int min = RoutMixerEq.MIN_MID_STEP;
-                    RoutMixerControl frequency = mixerControl("MID FREQ", address + " mid frequency",
-                            false, false, RoutMixerEq.MID_STEPS - 1, equalizers[channel].midStep - min, RoutMixerEq.Settings.FLAT.midStep - min,
-                            value -> RoutMixerEq.midFrequency(value + min) + " Hz",
-                            value -> change.accept(equalizers[channel].withMidStep(value + min)));
-                    mixerNavigation.add(channel, "MID FREQ", frequency);
-                    strip.addView(frequency, new LinearLayout.LayoutParams(-1, 0, 1));
-                }
-            }
-        }
-        restoreMixerFocus();
-    }
 
     static String panLabel(int value) {
         return value == 100 ? "C" : (value < 100 ? "L " : "R ") + Math.abs(100 - value);
@@ -4193,6 +4487,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         LinearLayout row = controlPanel(LinearLayout.HORIZONTAL);
         Button output = action(row, "Output", open);
         if (page == synthEffectsControls) {
+            synthDuck = action(row, "Duck", () -> showPercussionEffect(RoutPercussionMix.Bus.DUCK));
             synthRotary = action(row, "Rotary", () -> showPercussionEffect(RoutPercussionMix.Bus.ROTARY));
             synthTape = action(row, "Tape", () -> showPercussionEffect(RoutPercussionMix.Bus.TAPE));
         } else {
@@ -4229,12 +4524,120 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
     private int mixerPad() { return Math.max(0, selectedPad); }
 
-    private void showPercussionMixer(boolean sends) {
-        RoutPercussion kit = engine.percussion;
-        LinearLayout strips = openMixer(sends ? PercPage.SENDS : PercPage.MIX);
+
+
+    private void showStripMixer(int bank, PercPage page, boolean follow) {
+        LinearLayout strips = openMixer(bank, page, follow);
+        if (!banks[bank].noteMode()) {
+            TextView message = label("MIDI CC bank  ·  No audio strips", 16, MUTED);
+            message.setGravity(Gravity.CENTER);
+            strips.addView(message, new LinearLayout.LayoutParams(-1, -1));
+            return;
+        }
+        mixerNavigation = new RoutMixerNavigation(GestureEngine.LANES + (page == PercPage.MIX ? 1 : 0));
+        boolean sends = page == PercPage.SENDS;
+        if (page == PercPage.EQ) showMixerEq(bank, strips);
+        else if (banks[bank].synthMode()) showSynthMixer(bank, strips, sends);
+        else showPercussionMixer(bank, strips, sends);
+        restoreMixerFocus();
+    }
+
+    private void showSynthMixer(int bank, LinearLayout strips, boolean sends) {
+        RoutSynth synth = banks[bank].synth;
+        for (int path = 0; path < GestureEngine.LANES; path++) {
+            int lane = path;
+            String address = stripAddress(bank, path);
+            int[] values = synth.mix[path];
+            LinearLayout strip = mixerStrip(strips, path, address, synth.samplePatch(path).engine.label, false);
+            if (sends) {
+                for (RoutSynth.Mix bus : new RoutSynth.Mix[] {RoutSynth.Mix.DELAY, RoutSynth.Mix.REVERB}) {
+                    RoutMixerControl knob = mixerControl(bus.name(), address + " " + bus.name(),
+                            false, false, 100, values[bus.ordinal()], 0, value -> value + "%", value -> {
+                                recordClipMix(bank, true, lane, bus == RoutSynth.Mix.DELAY
+                                        ? NoutParameterClip.DELAY : NoutParameterClip.REVERB, values[bus.ordinal()], value);
+                                synth.setMix(lane, bus, value);
+                                updateSynthOutput(bank);
+                            });
+                    mixerNavigation.add(lane, bus.name(), knob);
+                    strip.addView(knob, new LinearLayout.LayoutParams(-1, 0, 1));
+                }
+                RoutMixerControl ensemble = mixerControl("ENSEMBLE", address + " ensemble send",
+                        false, false, 100, synth.ensembleSends[path], 0, value -> value + "%", value -> {
+                            recordClipMix(bank, true, lane, NoutParameterClip.ENSEMBLE, synth.ensembleSends[lane], value);
+                            synth.setEnsembleSend(lane, value);
+                            flushMidi(SystemClock.uptimeMillis());
+                        });
+                mixerNavigation.add(lane, "ENSEMBLE", ensemble);
+                strip.addView(ensemble, new LinearLayout.LayoutParams(-1, 0, 1));
+                RoutMixerControl key = mixerControl("DUCK KEY", address + " duck key", false, false,
+                        100, synth.duckKeys[path], 0, value -> value + "%", value -> {
+                            recordClipMix(bank, true, lane, NoutParameterClip.DUCK, synth.duckKeys[lane], value);
+                            synth.setDuckKey(lane, value);
+                            updateSynthOutput(bank);
+                        });
+                mixerNavigation.add(lane, "DUCK", key);
+                strip.addView(key, new LinearLayout.LayoutParams(-1, 0, 1));
+            } else {
+                addMixerLevelPan(strip, lane, address, values[RoutSynth.Mix.LEVEL.ordinal()],
+                        values[RoutSynth.Mix.PAN.ordinal()], value -> {
+                            recordClipMix(bank, true, lane, NoutParameterClip.LEVEL, values[0], value);
+                            synth.setMix(lane, RoutSynth.Mix.LEVEL, value);
+                            updateSynthOutput(bank);
+                        }, value -> {
+                            recordClipMix(bank, true, lane, NoutParameterClip.PAN, values[1], value);
+                            synth.setMix(lane, RoutSynth.Mix.PAN, value);
+                            updateSynthOutput(bank);
+                        });
+                addMixerMuteSolo(strip, address, bank, path, null, synth);
+            }
+        }
+        if (!sends) addBankMixerStrip(strips, bank, synth.bankLevel);
+    }
+
+    private void showMixerEq(int bank, LinearLayout strips) {
+        RoutSynth synth = banks[bank].synth;
+        RoutPercussion kit = banks[bank].percussion;
+        boolean melodic = banks[bank].synthMode();
+        RoutMixerEq.Settings[] equalizers = melodic ? synth.equalizers : kit.equalizers;
+        int max = RoutMixerEq.MAX_GAIN;
+        for (int i = 0; i < equalizers.length; i++) {
+            int channel = i;
+            String address = stripAddress(bank, channel);
+            String sound = melodic ? synth.samplePatch(channel).engine.label : RoutPercussion.SOUNDS[kit.patches[channel].sound].label;
+            LinearLayout strip = mixerStrip(strips, channel, address, sound, false);
+            java.util.function.Consumer<RoutMixerEq.Settings> change = eq -> {
+                if (melodic) {
+                    synth.setEq(channel, eq);
+                    updateSynthOutput(bank);
+                } else {
+                    kit.setEq(channel, eq);
+                }
+            };
+            for (RoutMixerEq.Band band : RoutMixerEq.PANEL_ORDER) {
+                RoutMixerControl knob = mixerControl(band.label, address + " " + band.label + " EQ",
+                        false, true, 2 * max, max + equalizers[channel].gain(band), max,
+                        value -> (value > max ? "+" : "") + (value - max) + " dB",
+                        value -> change.accept(equalizers[channel].edit(band, value - max)));
+                mixerNavigation.add(channel, band.name(), knob);
+                strip.addView(knob, new LinearLayout.LayoutParams(-1, 0, 1));
+                if (band == RoutMixerEq.Band.MID) {
+                    int min = RoutMixerEq.MIN_MID_STEP;
+                    RoutMixerControl frequency = mixerControl("MID FREQ", address + " mid frequency",
+                            false, false, RoutMixerEq.MID_STEPS - 1, equalizers[channel].midStep - min, RoutMixerEq.Settings.FLAT.midStep - min,
+                            value -> RoutMixerEq.midFrequency(value + min) + " Hz",
+                            value -> change.accept(equalizers[channel].withMidStep(value + min)));
+                    mixerNavigation.add(channel, "MID FREQ", frequency);
+                    strip.addView(frequency, new LinearLayout.LayoutParams(-1, 0, 1));
+                }
+            }
+        }
+    }
+
+    private void showPercussionMixer(int bank, LinearLayout strips, boolean sends) {
+        RoutPercussion kit = banks[bank].percussion;
         for (int i = 0; i < RoutPercussion.PADS; i++) {
             int node = i;
-            String address = nodeAddress(node);
+            String address = stripAddress(bank, node);
             LinearLayout strip = mixerStrip(strips, i, address, RoutPercussion.SOUNDS[kit.patches[node].sound].label, false);
             if (sends) {
                 for (RoutPercussionMix.Bus bus : new RoutPercussionMix.Bus[] {
@@ -4243,6 +4646,10 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                     int field = bus.ordinal();
                     RoutMixerControl knob = mixerControl(bus.shortLabel, address + " " + bus.label,
                             false, false, 100, kit.sends[node][field], 0, value -> value + "%", value -> {
+                                if (bus == RoutPercussionMix.Bus.DELAY || bus == RoutPercussionMix.Bus.REVERB) {
+                                    recordClipMix(bank, false, node, bus == RoutPercussionMix.Bus.DELAY
+                                            ? NoutParameterClip.DELAY : NoutParameterClip.REVERB, kit.sends[node][field], value);
+                                }
                                 kit.sends[node][field] = value;
                                 kit.updateMix(node);
                             });
@@ -4251,44 +4658,155 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                 }
             } else {
                 addMixerLevelPan(strip, node, address, kit.levels[node], kit.pans[node], value -> {
+                    recordClipMix(bank, false, node, NoutParameterClip.LEVEL, kit.levels[node], value);
                     kit.levels[node] = value;
                     kit.updateMix(node);
                 }, value -> {
+                    recordClipMix(bank, false, node, NoutParameterClip.PAN, kit.pans[node], value);
                     kit.pans[node] = value;
                     kit.updateMix(node);
                 });
-                addMixerMuteSolo(strip, address, node, kit, null);
+                addMixerMuteSolo(strip, address, bank, node, kit, null);
             }
         }
-        if (!sends) addBankMixerStrip(strips, kit.bankLevel);
-        restoreMixerFocus();
+        if (!sends) addBankMixerStrip(strips, bank, kit.bankLevel);
         refreshPercTabs();
     }
 
-    private void addBankMixerStrip(LinearLayout strips, int level) {
-        int index = engine.lanes.length;
-        String bank = "BANK " + RoutPercussion.bankName(activeBank);
+    private void addBankMixerStrip(LinearLayout strips, int bankIndex, int level) {
+        int index = GestureEngine.LANES;
+        String bank = "BANK " + RoutPercussion.bankName(bankIndex);
         LinearLayout strip = mixerStrip(strips, index, bank, "OUTPUT", true);
         ((LinearLayout.LayoutParams) strip.getLayoutParams()).weight = .85f;
-        RoutMixerControl fader = mixerControl("LEVEL", bank + " output level", true, false, 100, level, 100,
-                value -> value + "%", this::changeBankLevel);
+        RoutMixerControl fader = activeBankFader = mixerControl("LEVEL", bank + " output level", true, false, 100, level, 100,
+                value -> value + "%", value -> changeBankLevel(bankIndex, value));
         mixerNavigation.add(index, "LEVEL", fader);
         strip.addView(fader, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
-    private void showBankMixer() {
-        setBankPickerVisible(false);
-        LinearLayout panel = makeUpperPanel("BANK MIX", this::closeBankMixer);
+    private void showBankMixer(boolean groups, boolean follow) {
+        if (!follow) setBankPickerVisible(false);
+        LinearLayout panel = makeUpperPanel("BANK MIX", "Back", this::closeBankMixer, null, !follow);
+        followedMixer = follow;
+        if (groupMixPage != groups) {
+            groupMixPage = groups;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("bankMixGroupsTab", groups).apply();
+        }
+        LinearLayout tabs = controlPanel(LinearLayout.HORIZONTAL);
+        panel.addView(tabs);
+        Button banksTab = action(tabs, "BANKS", () -> { if (groupMixPage) showBankMixer(false, followedMixer); });
+        Button groupsTab = action(tabs, "GROUPS", () -> { if (!groupMixPage) showBankMixer(true, followedMixer); });
+        PanelStyle.tab(banksTab, !groups, PanelStyle.ACCENT);
+        PanelStyle.tab(groupsTab, groups, PanelStyle.ACCENT);
         LinearLayout strips = new LinearLayout(this);
         panel.addView(strips, new LinearLayout.LayoutParams(-1, 0, 1));
-        bankMeters = new BankMeter[banks.length];
+        bankMeters = new BankMeter[banks.length + 2];
         mixerNavigation = new RoutMixerNavigation(banks.length);
         mixerPage = null;
+        if (groups) buildGroupMix(panel, tabs, strips);
+        else buildBankStrips(strips);
+        mixerNavigation.add(0, "BANKS", banksTab);
+        mixerNavigation.add(1, "GROUPS", groupsTab);
+        mixerNavigation.restore(null, activeBank);
+        percussionAudio.enableBankMeters(true);
+        refreshBankMeters();
+    }
+
+    private void setBankAssignments(RoutBankGroups groups, long now) {
+        percussionAudio.bankGroups = groups;
+        if (dj44 != null) dj44.groupAssignmentsChanged(groups, now);
+    }
+
+    private LinearLayout openMixer(int bank, PercPage page, boolean follow) {
+        boolean automation = page == PercPage.MIX || page == PercPage.SENDS;
+        LinearLayout panel = makeUpperPanel(page.name() + "  /  BANK " + RoutPercussion.bankName(bank),
+                "Back", this::closeStripMixer, automation && !follow && banks[bank].synthMode() ? page : null, !follow);
+        mixerBank = bank;
+        followedMixer = follow;
+        mixerPage = page;
+        LinearLayout strips = new LinearLayout(this);
+        panel.addView(strips, new LinearLayout.LayoutParams(-1, 0, 1));
+        return strips;
+    }
+
+    private void closeStripMixer() {
+        if (followedMixer) closeUpperPanel();
+        else selectNotePage(PercPage.SOUND);
+    }
+
+    private String stripAddress(int bank, int strip) {
+        return RoutPercussion.bankName(bank) + ":" + (banks[bank].synthMode()
+                ? RoutPercussion.pathName(strip) : RoutPercussion.nodeName(strip));
+    }
+
+    private void setMixerStripTitle(TextView title, int index) {
+        String address = stripAddress(mixerBank, index);
+        String deck = djFocusReadout != null && djFocusReadout.getVisibility() == View.VISIBLE
+                ? dj44.stripMark(mixerBank, index) : "";
+        setText(title, deck.isEmpty() ? address : address + "  " + deck);
+    }
+
+    private void addMixerMuteSolo(LinearLayout strip, String address, int bank, int path,
+                                  RoutPercussion kit, RoutSynth synth) {
+        int bit = 1 << path;
+        LinearLayout buttons = controlPanel(LinearLayout.HORIZONTAL);
+        for (boolean solo : new boolean[] {false, true}) {
+            Button button = button(solo ? "S" : "M");
+            button.setContentDescription(address + (solo ? " solo" : " mute"));
+            java.util.function.IntSupplier mask = () -> kit != null ? (solo ? kit.soloMask : kit.muteMask)
+                    : (solo ? synth.soloMask : synth.muteMask);
+            int color = solo ? PanelStyle.ACCENT : RECORD;
+            button.setOnClickListener(view -> {
+                if (!solo) {
+                    toggleStripMute(bank, path);
+                    return;
+                }
+                rememberUndo();
+                int next = mask.getAsInt() ^ bit;
+                if (kit != null) {
+                    kit.soloMask = next;
+                    kit.updateMix();
+                } else {
+                    synth.soloMask = next;
+                    synth.updateMix();
+                    updateSynthOutput(bank);
+                }
+                PanelStyle.mixerSwitch(button, "S", (next & bit) != 0, color);
+            });
+            PanelStyle.mixerSwitch(button, solo ? "S" : "M", (mask.getAsInt() & bit) != 0, color);
+            mixerNavigation.add(path, solo ? "SOLO" : "MUTE", button);
+            appendButton(buttons, button);
+        }
+        strip.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private LinearLayout makeUpperPanel(String title, String backLabel, Runnable back,
+                                        PercPage clipPage, boolean releaseSurface) {
+        closeUpperPanel();
+        if (releaseSurface) surface.cancelTouches(SystemClock.uptimeMillis());
+        LinearLayout panel = controlPanel(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(8), dp(18), dp(8));
+        panel.setBackgroundColor(PanelStyle.BACK);
+        panel.setClickable(true);
+        addEditorHeader(panel, title, backLabel, back, clipPage != null ? header -> addClipHeader(header, clipPage, -1) : null);
+        upperPanel = panel;
+        upperSurfaces.addView(panel, new FrameLayout.LayoutParams(-1, -1));
+        refreshModReminder();
+        return panel;
+    }
+
+    private void showBankMixer() { showBankMixer(groupMixPage, false); }
+
+    private void showBankMixer(boolean groups) { showBankMixer(groups, false); }
+
+    private void buildBankStrips(LinearLayout strips) {
         for (int i = 0; i < banks.length; i++) {
             int index = i;
             GestureEngine bank = banks[index];
             String address = "BANK " + RoutPercussion.bankName(index);
             String mode = bank.synthMode() ? sampleMode(bank.synth) : "MIDI CC";
+            int group = percussionAudio.bankGroups.group(index);
+            if (group != 0) address += " · " + group;
             LinearLayout strip = mixerStrip(strips, index, address, mode, activeBank == index);
             if (!bank.noteMode()) {
                 TextView cc = label("CC", 14, MUTED);
@@ -4302,12 +4820,13 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                     value -> value + "%", value -> changeBankLevel(index, value));
             LinearLayout pair = controlPanel(LinearLayout.HORIZONTAL);
             pair.addView(fader, new LinearLayout.LayoutParams(0, -1, 1));
+            bankMixFaders[index] = fader;
             BankMeter meter = new BankMeter(index);
             bankMeters[index] = meter;
             pair.addView(meter, new LinearLayout.LayoutParams(dp(17), -1));
             strip.addView(pair, new LinearLayout.LayoutParams(-1, 0, 1));
             mixerNavigation.add(index, "LEVEL", fader);
-            Button mute = button("MUTE");
+            Button mute = bankMuteButtons[index] = button("MUTE");
             mute.setContentDescription(address + " internal audio mute");
             mute.setOnClickListener(view -> {
                 rememberUndo();
@@ -4319,14 +4838,132 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             strip.addView(mute, new LinearLayout.LayoutParams(-1, dp(41)));
             mixerNavigation.add(index, "MUTE", mute);
         }
-        mixerNavigation.restore(null, activeBank);
-        percussionAudio.enableBankMeters(true);
-        refreshBankMeters();
+    }
+
+    private void buildGroupMix(LinearLayout panel, LinearLayout tabs, LinearLayout strips) {
+        RoutBankGroups state = percussionAudio.bankGroups;
+        Button split = action(tabs, "SPLIT 4+4", () -> {
+            rememberUndo();
+            setBankAssignments(percussionAudio.bankGroups.split(), SystemClock.uptimeMillis());
+            scheduleWorkingSession();
+            showBankMixer(true, followedMixer);
+        });
+        crossEnable = action(tabs, "XFADE", () -> {
+            rememberUndo();
+            changeMixTarget(RoutModulation.CROSS_ENABLE, percussionAudio.bankGroups.enabled ? 0 : 100);
+        });
+        refreshCrossEnable();
+        LinearLayout assignments = controlPanel(LinearLayout.HORIZONTAL);
+        panel.addView(assignments, panel.indexOfChild(strips));
+        for (int i = 0; i < banks.length; i++) {
+            int index = i;
+            Button choice = action(assignments, groupLabel(index), () -> {
+                rememberUndo();
+                RoutBankGroups current = percussionAudio.bankGroups;
+                setBankAssignments(current.assign(index, (current.group(index) + 1) % 3), SystemClock.uptimeMillis());
+                setText((Button) assignments.getChildAt(index), groupLabel(index));
+                scheduleWorkingSession();
+            });
+            mixerNavigation.add(i, "ASSIGN", choice);
+        }
+        for (int g = 1; g <= 2; g++) {
+            int slot = g == 1 ? 0 : 4;
+            int target = RoutModulation.GROUP_1 + g - 1;
+            LinearLayout strip = mixerStrip(strips, slot, "GROUP " + g, "", false);
+            LinearLayout pair = controlPanel(LinearLayout.HORIZONTAL);
+            strip.addView(pair, new LinearLayout.LayoutParams(-1, 0, 1));
+            RoutMixerControl fader = mixerControl("LEVEL", "Group " + g + " level", true, false, 100,
+                    g == 1 ? state.one : state.two, 100, v -> v + "%", v -> changeMixTarget(target, v));
+            bankMixFaders[target - RoutModulation.MIX_BASE] = fader;
+            pair.addView(fader, new LinearLayout.LayoutParams(0, -1, 1));
+            int meterIndex = banks.length + g - 1;
+            bankMeters[meterIndex] = new BankMeter(meterIndex);
+            pair.addView(bankMeters[meterIndex], new LinearLayout.LayoutParams(dp(20), -1));
+            final int group = g;
+            Button mute = groupMuteButtons[g - 1] = button("MUTE");
+            mute.setContentDescription("Mute group " + group);
+            mute.setOnClickListener(view -> {
+                rememberUndo();
+                changeMixTarget(RoutModulation.GROUP_MUTE_1 + group - 1,
+                        percussionAudio.bankGroups.muted(group) ? 0 : 100);
+            });
+            PanelStyle.mixerSwitch(mute, "MUTE", state.muted(group), RECORD);
+            strip.addView(mute, new LinearLayout.LayoutParams(-1, dp(41)));
+            mixerNavigation.add(slot, "LEVEL", fader);
+            mixerNavigation.add(slot, "MUTE", mute);
+        }
+        RoutMixerControl cross = mixerControl("1    /    CROSSFADE    /    2", "Group crossfader", true, false,
+                100, state.cross, 50, v -> (100 - v) + " : " + v, v -> changeMixTarget(RoutModulation.CROSSFADE, v));
+        cross.horizontal();
+        bankMixFaders[RoutModulation.CROSSFADE - RoutModulation.MIX_BASE] = cross;
+        panel.addView(cross, new LinearLayout.LayoutParams(-1, dp(84)));
+        mixerNavigation.add(0, "CROSSFADE", cross);
+        mixerNavigation.add(6, "SPLIT", split);
+        mixerNavigation.add(7, "ENABLE", crossEnable);
+    }
+
+    private String groupLabel(int bank) {
+        int group = percussionAudio.bankGroups.group(bank);
+        return RoutPercussion.bankName(bank) + " · " + (group == 0 ? "DIR" : group);
+    }
+
+    private void refreshCrossEnable() {
+        if (crossEnable == null) return;
+        boolean on = percussionAudio.bankGroups.enabled;
+        setText(crossEnable, on ? "XFADE ON" : "XFADE OFF");
+        PanelStyle.toggle(crossEnable, on, PanelStyle.ACCENT);
+    }
+
+    private void changeMixTarget(int target, int value) {
+        RoutBankGroups current = percussionAudio.bankGroups;
+        if (target < RoutModulation.GROUP_1) {
+            int index = target - RoutModulation.MIX_BASE;
+            GestureEngine bank = banks[index];
+            if (!bank.noteMode() || value == (bank.synthMode() ? bank.synth.bankLevel : bank.percussion.bankLevel)) return;
+            changeBankLevel(index, value);
+            if (index == mixerBank && activeBankFader != null) activeBankFader.readValue(value);
+            if (index == activeBank) {
+                if (outputBankSlider != null) {
+                    outputBankSlider.setProgress(value);
+                    setText(outputBankValue, value + "%");
+                }
+            }
+        } else if (target == RoutModulation.GROUP_1 || target == RoutModulation.GROUP_2) {
+            int group = target - RoutModulation.GROUP_1 + 1;
+            if (value == (group == 1 ? current.one : current.two)) return;
+            percussionAudio.bankGroups = current.level(group, value);
+        } else if (target == RoutModulation.CROSSFADE) {
+            if (value == current.cross) return;
+            percussionAudio.bankGroups = current.fade(current.enabled, value);
+        } else if (target == RoutModulation.CROSS_ENABLE) {
+            if (current.enabled == (value >= 50)) return;
+            percussionAudio.bankGroups = current.fade(value >= 50, current.cross);
+            refreshCrossEnable();
+        } else if (target >= RoutModulation.GROUP_MUTE_1) {
+            int slot = target - RoutModulation.GROUP_MUTE_1;
+            boolean muted = value >= 50;
+            if (current.muted(slot + 1) == muted) return;
+            percussionAudio.bankGroups = current.mute(slot + 1, muted);
+            if (groupMuteButtons[slot] != null) PanelStyle.mixerSwitch(groupMuteButtons[slot], "MUTE", muted, RECORD);
+        } else {
+            int index = target - RoutModulation.BANK_MUTE;
+            GestureEngine bank = banks[index];
+            if (!bank.noteMode() || bank.bankMuted == (value >= 50)) return;
+            bank.setBankMuted(value >= 50);
+            if (bankMuteButtons[index] != null) PanelStyle.mixerSwitch(bankMuteButtons[index], "MUTE", bank.bankMuted, RECORD);
+            flushMidi(SystemClock.uptimeMillis());
+        }
+        if (target <= RoutModulation.CROSSFADE) {
+            RoutMixerControl fader = bankMixFaders[target - RoutModulation.MIX_BASE];
+            if (fader != null) fader.readValue(value);
+        }
+        scheduleWorkingSession();
     }
 
     private void closeBankMixer() {
+        boolean returnToBanks = !followedMixer;
         closeUpperPanel();
-        setBankPickerVisible(true);
+        if (returnToBanks) setBankPickerVisible(true);
     }
 
     private void refreshBankMeters() {
@@ -4342,7 +4979,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         BankMeter(int bank) {
             super(GestureActivity.this);
             this.bank = bank;
-            setContentDescription("Bank " + RoutPercussion.bankName(bank) + " stereo peak level");
+            String source = bank < banks.length ? "Bank " + RoutPercussion.bankName(bank) : "Group " + (bank - banks.length + 1);
+            setContentDescription(source + " stereo peak level");
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -4371,20 +5009,10 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         }
     }
 
-    private LinearLayout openMixer(PercPage page) {
-        LinearLayout panel = makeUpperPanel(page.name() + "  /  BANK " + RoutPercussion.bankName(activeBank),
-                () -> selectNotePage(PercPage.SOUND), engine.synthMode() && (page == PercPage.MIX || page == PercPage.SENDS)
-                        ? header -> addClipHeader(header, page, -1) : null);
-        mixerPage = page;
-        mixerNavigation = new RoutMixerNavigation(engine.lanes.length + (page == PercPage.MIX ? 1 : 0));
-        LinearLayout strips = new LinearLayout(this);
-        panel.addView(strips, new LinearLayout.LayoutParams(-1, 0, 1));
-        return strips;
-    }
 
     private void restoreMixerFocus() {
-        mixerNavigation.restore(mixerFocus.get(mixerPage), engine.percussionMode() ? mixerPad() : selection);
-        mixerNavigation.showModulation(activeBank, engine.synthMode(), modulationMixer);
+        mixerNavigation.restore(mixerFocus.get(mixerPage), followedMixer ? 0 : engine.percussionMode() ? mixerPad() : selection);
+        mixerNavigation.showModulation(mixerBank, banks[mixerBank].synthMode(), modulationMixer);
     }
 
     boolean mixerPanelOpen() { return mixerNavigation != null && !bankPickerVisible; }
@@ -4399,6 +5027,10 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (index > 0) column.leftMargin = dp(5);
         strips.addView(strip, column);
         TextView title = label(address, 15, INK);
+        if (bankMeters == null && index < mixerStripTitles.length) {
+            mixerStripTitles[index] = title;
+            setMixerStripTitle(title, index);
+        }
         title.setGravity(Gravity.CENTER);
         strip.addView(title, new LinearLayout.LayoutParams(-1, dp(25)));
         TextView description = label(sound.toUpperCase(Locale.ROOT), 11, MUTED);
@@ -4432,37 +5064,6 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                 });
     }
 
-    private void addMixerMuteSolo(LinearLayout strip, String address, int path,
-                                  RoutPercussion kit, RoutSynth synth) {
-        int bit = 1 << path;
-        LinearLayout buttons = controlPanel(LinearLayout.HORIZONTAL);
-        for (boolean solo : new boolean[] {false, true}) {
-            Button button = button(solo ? "S" : "M");
-            button.setContentDescription(address + (solo ? " solo" : " mute"));
-            java.util.function.IntSupplier mask = () -> kit != null ? (solo ? kit.soloMask : kit.muteMask)
-                    : (solo ? synth.soloMask : synth.muteMask);
-            int color = solo ? PanelStyle.ACCENT : RECORD;
-            button.setOnClickListener(view -> {
-                rememberUndo();
-                int next = mask.getAsInt() ^ bit;
-                if (kit != null) {
-                    if (solo) kit.soloMask = next;
-                    else kit.muteMask = next;
-                    kit.updateMix();
-                } else {
-                    if (solo) synth.soloMask = next;
-                    else synth.muteMask = next;
-                    synth.updateMix();
-                    updateSynthOutput(activeBank);
-                }
-                PanelStyle.mixerSwitch(button, solo ? "S" : "M", (next & bit) != 0, color);
-            });
-            PanelStyle.mixerSwitch(button, solo ? "S" : "M", (mask.getAsInt() & bit) != 0, color);
-            mixerNavigation.add(path, solo ? "SOLO" : "MUTE", button);
-            appendButton(buttons, button);
-        }
-        strip.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
-    }
 
     private void showSynthEffect(SynthEffect effect) {
         if (!engine.synthMode()) return;
@@ -4509,7 +5110,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         String hint = bus == RoutPercussionMix.Bus.TAPE ? "Shared stereo tape after Rotary. X brakes or restarts the tape when Inertia and Mix are up."
                 : bus == RoutPercussionMix.Bus.ROTARY ? "Shared stereo cabinet before Tape. Raise Mix to hear the horn and drum."
                 : bus == RoutPercussionMix.Bus.DUCK
-                ? "Raise KEY on the foreground nodes. Their hits duck the other nodes and their sends."
+                ? "Raise Duck Key on a foreground path. MIX keys across banks. GROUP keys within G1, G2 or Direct."
                 : melodic ? "Set each path’s send in SENDS."
                 : "Raise this effect’s send for a node in PERC → SENDS.";
         java.util.ArrayList<RoutFxEditor.Control> controls = new java.util.ArrayList<>();
@@ -4589,7 +5190,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private static int[] effectParameterOrder(RoutPercussionMix.Bus bus) {
         switch (bus) {
             case DRUM: return new int[] {4, 1, 5, 2, 6, 7, 3, 0};
-            case DUCK: return new int[] {7, 0, 1, 2, 3, 4, 5, 6};
+            case DUCK: return new int[] {RoutPercussionMix.SCOPE, 7, 0, 1, 2, 3, 4, 5, 6};
             case ROTARY:
             case TAPE: return new int[] {0, 1, 2, 3, 4, 5, 6, 7};
             case DELAY: return new int[] {1, 2, 3, 4, 0};
@@ -4682,7 +5283,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         LinearLayout routing = controlPanel(LinearLayout.VERTICAL);
         Button audioTab = action(tabs, "Audio", () -> {});
         PanelStyle.tab(audioTab, true, PanelStyle.ACCENT);
-        if (engine.percussionMode()) {
+        if (engine.noteMode()) {
             Button routeTab = action(tabs, "Bank routing", () -> {});
             PanelStyle.tab(routeTab, false, PanelStyle.ACCENT);
             View.OnClickListener select = view -> {
@@ -4718,17 +5319,13 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         LinearLayout bank = outputCard(first);
         if (bankLevel >= 0) outputFader(bank, "BANK LEVEL", bankLevel, this::changeBankLevel);
         else bank.setVisibility(View.INVISIBLE);
-        outputFader(outputCard(first), "MASTER", masterLevel, value -> {
-            masterLevel = value;
-            percussionAudio.setMaster(value);
-            getPreferences(MODE_PRIVATE).edit().putInt("percMaster", value).apply();
-        });
+        outputFader(outputCard(first), MAIN_LEVEL_LABEL, masterLevel, this::setMainLevel);
         RoutOutputTrim trim = percussionAudio.outputTrim;
         outputJack = outputChoice(first, "JACK MODE", () -> {
             RoutOutputTrim.Preset[] choices = RoutOutputTrim.Preset.values();
             String[] names = new String[choices.length];
             for (int i = 0; i < names.length; i++) names[i] = choices[i].label + "  " + trimDb(trim.db(choices[i]));
-            menu().setTitle("Jack mode").setItems(names, (dialog, i) -> {
+            menu().setTitle("Jack mode").setSingleChoiceItems(names, trim.preset().ordinal(), (dialog, i) -> {
                 trim.select(choices[i]);
                 refreshAudioOutput();
             }).show();
@@ -4737,7 +5334,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             RoutOutputBuffer[] choices = RoutOutputBuffer.values();
             String[] names = new String[choices.length];
             for (int i = 0; i < names.length; i++) names[i] = choices[i].name();
-            menu().setTitle("Audio buffer").setItems(names, (dialog, i) -> {
+            menu().setTitle("Audio buffer").setSingleChoiceItems(names, percussionAudio.buffer().ordinal(), (dialog, i) -> {
                 percussionAudio.setBuffer(choices[i]);
                 getPreferences(MODE_PRIVATE).edit().putString(OUTPUT_BUFFER, names[i]).apply();
                 refreshAudioOutput();
@@ -4818,6 +5415,13 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             level.setProgress(100);
         };
         BoxTouch.bind(card, reset, level);
+        if (name.equals("BANK LEVEL")) {
+            outputBankSlider = level;
+            outputBankValue = value;
+        } else if (MAIN_LEVEL_LABEL.equals(name)) {
+            outputMainSlider = level;
+            outputMainValue = value;
+        }
         level.setContentDescription(name);
         level.setProgress(initial);
         card.addView(level, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -4891,6 +5495,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     }
 
     void closeUpperPanel() {
+        cancelDjFollow();
         if (upperPanel == null) return;
         synthRoot=synthScale=synthOctave=synthRange=null;
         if (tapeBrakeButton != null) {
@@ -4910,6 +5515,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             sieveResponse = sieveResponseTab = sieveLayoutTab = null;
             sieveResponseControls = sieveLayoutControls = null;
             sieveScroll = null;
+            sieveMapColumn = sieveSpacingRow = null;
         }
         if (transformEditor != null) {
             transformEditor.cancel();
@@ -4920,16 +5526,30 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         corpusNavigation = null;
         fxEditor = null;
         modPatch = null;
+        Arrays.fill(mixerStripTitles, null);
+        Arrays.fill(groupMuteButtons, null);
+        outputMainSlider = null; outputMainValue = null;
+        activeBankFader = null;
+        outputBankSlider = null;
+        outputBankValue = null;
         if (bankMeters != null) {
+            Arrays.fill(bankMixFaders, null);
+            Arrays.fill(bankMuteButtons, null);
+            crossEnable = null;
             bankMeters = null;
             handler.removeCallbacks(meterUpdate);
             percussionAudio.enableBankMeters(false);
         }
         if (mixerNavigation != null) {
             if (mixerPage != null) mixerFocus.put(mixerPage, mixerNavigation.position());
+            Arrays.fill(mixerStripTitles, null);
+            mixerNavigation.clearIndicator();
             mixerNavigation.clear();
             mixerNavigation = null;
         }
+        mixerPage = null;
+        mixerBank = -1;
+        followedMixer = false;
         if (soundPanelOpen()) stopSoundPreview();
         if (sampleEditor || soundBrowser != null && soundBrowser.corpus()) stopMaterialPreview();
         sampleEditor = corpusBrowserFromEditor = false;
@@ -5021,11 +5641,25 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         LinearLayout row = controlPanel(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(PanelStyle.menuSurface(this, PanelStyle.PANEL, PanelStyle.LINE));
-        UpperSlider control = new UpperSlider(name, min, max, initial, format, change, trackEdit);
+        UpperSlider control = new UpperSlider(name, min, max, initial, format, change, trackEdit, false);
         control.readout.setPaddingRelative(dp(8), 0, dp(8), 0);
         row.addView(control.readout, new LinearLayout.LayoutParams(dp(140), -2));
         row.addView(control.slider, new LinearLayout.LayoutParams(0, dp(44), 1));
         addPanelBelow(panel, row, -1);
+        return control;
+    }
+
+    private UpperSlider addSliderCard(LinearLayout group, String name, int min, int max, int initial,
+                                    java.util.function.IntFunction<String> format, SliderChange change, boolean trackEdit) {
+        UpperSlider control = new UpperSlider(name, min, max, initial, format, change, trackEdit, true);
+        LinearLayout card = PopupInk.parameterBox(label(name, 11, MUTED), control.readout, control.slider);
+        if (group.getOrientation() == LinearLayout.HORIZONTAL) {
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
+            if (group.getChildCount() > 0) cell.setMarginStart(dp(5));
+            group.addView(card, cell);
+        } else {
+            addPanelBelow(group, card, -1);
+        }
         return control;
     }
 
@@ -5034,19 +5668,21 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         final RoutSlider slider;
         final int minimum;
         final String name;
+        final boolean card;
         final java.util.function.IntFunction<String> format;
         private int displayed;
         private final SliderChange apply;
         private final boolean trackEdit;
 
         UpperSlider(String name, int min, int max, int initial, java.util.function.IntFunction<String> format,
-                    SliderChange change, boolean trackEdit) {
+                    SliderChange change, boolean trackEdit, boolean card) {
             this.name = name;
+            this.card = card;
             this.trackEdit = trackEdit;
             this.format = format;
             minimum = min;
             displayed = initial;
-            readout = label(caption(initial), 13, INK);
+            readout = label(caption(initial), card ? 16 : 13, INK);
             apply = progress -> {
                 int value = min + progress;
                 change.update(value);
@@ -5066,7 +5702,9 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                 apply.update(progress);
                 slider.setProgress(progress);
             };
-            BoxTouch.bind((View) readout.getParent(), reset, readout, slider);
+            LinearLayout face = (LinearLayout) readout.getParent();
+            if (card) BoxTouch.bind(face, reset, face.getChildAt(0), readout, slider);
+            else BoxTouch.bind(face, reset, readout, slider);
         }
 
         void update(int value) {
@@ -5082,6 +5720,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         }
 
         private String caption(int value) {
+            if (card) return format.apply(value);
             return name + "  " + format.apply(value).replace(' ', '\u00a0');
         }
 
@@ -5148,11 +5787,16 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     boolean soundPanelOpen() {
         return soundBrowser != null || drumEditor != null || sampleEditor || clipTimeline != null;
     }
-    boolean controllerEditorOpen() { return configuringSieve || soundPanelOpen() || (!bankPickerVisible && fxEditor != null); }
+    boolean controllerEditorOpen() { return (configuringSieve && !sieveResponseOpen()) || soundPanelOpen() || (!bankPickerVisible && fxEditor != null); }
     boolean soundBrowserHelpers() { return showHelpers; }
 
     boolean soundPanelKey(KeyEvent event) {
-        if (configuringSieve) return sievePreview.key(event);
+        if (configuringSieve) {
+            int code = event.getKeyCode();
+            if (!sieveResponseOpen() || code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK)
+                return sievePreview.key(event);
+            return false;
+        }
         if (!bankPickerVisible && fxEditor != null) return fxEditor.key(event);
         if (soundBrowser != null) return soundBrowser.key(event);
         if (sampleEditor) {
@@ -5414,6 +6058,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (synthDelay != null) {
             PanelStyle.tab(synthRotary, editingBus == RoutPercussionMix.Bus.ROTARY, PanelStyle.ACCENT);
             PanelStyle.tab(synthTape, editingBus == RoutPercussionMix.Bus.TAPE, PanelStyle.ACCENT);
+            PanelStyle.tab(synthDuck, editingBus == RoutPercussionMix.Bus.DUCK, PanelStyle.ACCENT);
             PanelStyle.tab(synthDelay, editingBus == RoutPercussionMix.Bus.DELAY, PanelStyle.ACCENT);
             PanelStyle.tab(synthReverb, editingBus == RoutPercussionMix.Bus.REVERB, PanelStyle.ACCENT);
             PanelStyle.tab(synthEnsemble, editingSynthEffect == SynthEffect.ENSEMBLE, PanelStyle.ACCENT);
@@ -5470,14 +6115,19 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             clearChain();
             BankView view = currentBankView();
             RoutModPatchView patch = modPatch;
+            boolean groupsVisible = groupMixPage, wasFollowed = followedMixer;
+            int shownBank = mixerBank;
+            PercPage shownPage = mixerPage;
             RoutMixerNavigation.Position overview = bankMeters != null ? mixerNavigation.position() : null;
             rememberBankFocus();
             cancelBankTouch(now);
             applyHistory(current.scene, saved.scene, now);
             setCurrentScene(saved.entry);
             if (overview != null) {
-                showBankMixer();
+                showBankMixer(groupsVisible, wasFollowed);
                 mixerNavigation.restore(overview, activeBank);
+            } else if (wasFollowed && shownBank >= 0 && shownPage != null) {
+                showStripMixer(shownBank, shownPage, true);
             } else if (patch != null && activeThorPage == THOR_MIDI_CC) showModMap(patch);
             else reopenBankView(view);
             updateAfterLoopEdit(now);
@@ -5493,6 +6143,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         }
         masterLevel = saved.master;
         percussionAudio.setMaster(masterLevel);
+        setBankAssignments(saved.groups, now);
         percEffects = saved.effects;
         zFullScale = saved.zRange;
         getPreferences(MODE_PRIVATE).edit().putInt("globalBpm", saved.bpm)
@@ -5539,7 +6190,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (synth == null || oldSynth == null) bank.synth = synth == null ? null : synth.copy();
         else if (!oldSynth.sameSettings(synth)) oldSynth.applySettings(synth);
         bank.setBankMuted(saved != null && saved.muted);
-        if (saved == null) bank.clearRecordedLoops();
+        if (saved == null) bank.clearRecordedLoops(now);
         else if (replaceBank) bank.load(saved.takes, saved.groupMotions, saved.groupBlends, now);
         else {
             if (retime) bank.rebaseNoteClock(now);
@@ -5737,7 +6388,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                 showAudioOutput();
                 break;
             case EFFECT:
-                if (!melodic || view.bus.stereoInsert() || view.bus == RoutPercussionMix.Bus.DELAY || view.bus == RoutPercussionMix.Bus.REVERB) {
+                if (!melodic || view.bus != RoutPercussionMix.Bus.DRUM) {
                     showPercussionEffect(view.bus);
                 }
                 break;
@@ -5984,7 +6635,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         }
         refreshModReminder();
         surface.setVisibility(fieldMode() ? View.VISIBLE : View.GONE);
-        rings.setVisibility(ringsMode ? View.VISIBLE : View.GONE);
+        refreshGroupLoops();
+        ringsPanel.setVisibility(ringsMode ? View.VISIBLE : View.GONE);
         space.setVisibility(spaceMode ? View.VISIBLE : View.GONE);
         refreshSynthSpaceMode();
         layoutCaptureActions();
@@ -5994,6 +6646,77 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                 : ringsMode ? "Scrub above  ·  select a lane to edit below"
                 : "Tap a lane to edit");
         updateAfterLoopEdit(now);
+    }
+
+    private enum LoopAction { IN, OUT, SHORTER, LONGER, RESTART, REWIND }
+
+    private void addGroupLoopColumn(int group) {
+        loopUiState[group] = -1;
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        int side = group == 0 ? Gravity.LEFT : Gravity.RIGHT;
+        FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(dp(84), -2, side | Gravity.CENTER_VERTICAL);
+        position.leftMargin = position.rightMargin = dp(8);
+        ringsPanel.addView(column, position);
+
+        TextView status = loopStatus[group] = label("", 12, INK);
+        status.setGravity(Gravity.CENTER);
+        status.setMaxLines(3);
+        status.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        column.addView(status, new LinearLayout.LayoutParams(-1, dp(40)));
+        String[] labels = {"IN", "OUT", "½", "×2", "RESTART", "REWIND"};
+        for (LoopAction command : LoopAction.values()) {
+            Button control = button(labels[command.ordinal()]);
+            // The face is compact, but the space around it also takes taps.
+            control.setBackground(new InsetDrawable(control.getBackground(), dp(3), dp(6), dp(3), dp(6)));
+            column.addView(control, new LinearLayout.LayoutParams(-1, dp(44), 1));
+            control.setOnClickListener(view -> {
+                GestureEngine.GroupLoop loop = groupLoops[group];
+                long now = SystemClock.uptimeMillis();
+                switch (command) {
+                    case IN:
+                        if (loop.markIn(percussionAudio.bankGroups, now) && dj44 != null) dj44.touchMarked(group);
+                        break;
+                    case OUT: loop.markOut(now); break;
+                    case SHORTER: loop.resize(-1, now); break;
+                    case LONGER: loop.resize(1, now); break;
+                    case RESTART: loop.restart(now); break;
+                    case REWIND: loop.rewindGroup(percussionAudio.bankGroups, now); break;
+                }
+                pathsChanged();
+            });
+            loopButtons[group][command.ordinal()] = control;
+            control.setContentDescription("Group " + (group + 1) + " loop " + command.name());
+        }
+    }
+
+    private void refreshGroupLoops() {
+        for (int i = 0; i < loopStatus.length; i++) {
+            if (loopStatus[i] == null) continue;
+            GestureEngine.GroupLoop loop = groupLoops[i];
+            GestureEngine.GroupLoop.Availability availability = loop.availability(percussionAudio.bankGroups);
+            long state = (loop.size.length << 10) | (loop.size.divisions << 4) | (availability.ordinal() << 2)
+                    | (loop.marked() ? 1 : 0) | (loop.active() ? 2 : 0);
+            if (loopUiState[i] == state) continue;
+            loopUiState[i] = state;
+            boolean sized = loop.size.length > 0;
+            String amount = loop.size.divisions == 0 ? "FULL" : "1/" + (1 << loop.size.divisions);
+            String detail;
+            if (sized) detail = loop.size.length + " ms";
+            else if (loop.marked()) detail = "IN SET";
+            else if (availability == GestureEngine.GroupLoop.Availability.UNASSIGNED) detail = "UNASSIGNED";
+            else if (availability == GestureEngine.GroupLoop.Availability.IDLE) detail = "NO PLAYING PATHS";
+            else detail = "READY";
+            loopStatus[i].setText("G" + (i + 1) + (sized ? "  " + amount : "") + "\n" + detail);
+            Button[] buttons = loopButtons[i];
+            buttons[LoopAction.IN.ordinal()].setEnabled(availability == GestureEngine.GroupLoop.Availability.READY);
+            buttons[LoopAction.REWIND.ordinal()].setEnabled(availability != GestureEngine.GroupLoop.Availability.UNASSIGNED);
+            buttons[1].setText(loop.active() ? "EXIT" : "OUT");
+            buttons[1].setEnabled(loop.active() || loop.marked() && !sized);
+            buttons[2].setEnabled(loop.size.length > 20);
+            buttons[3].setEnabled(sized && loop.size.divisions > 0);
+            buttons[4].setEnabled(sized);
+        }
     }
 
     private void ringChanged(int lane, long time) {
@@ -8560,7 +9283,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
     private void showWebAddress() {
         webDialog = menu().setTitle("Wi-Fi file sharing")
-                .setMessage(webShare.url() + "\n\nPairing code    " + webShare.code)
+                .setView(PopupInk.sharingDetails(this, thorBuild() ? PanelStyle.regular(this) : android.graphics.Typeface.MONOSPACE,
+                        webShare.url(), webShare.code))
                 .setPositiveButton("Done", null)
                 .setNegativeButton("Stop sharing", (view, which) -> stopWebShare()).show();
         webDialog.setOnDismissListener(view -> webDialog = null);
@@ -8766,7 +9490,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private GestureScenes.Scene snapshotScene() {
         GestureScenes.Scene[] saved = new GestureScenes.Scene[banks.length];
         for (int i = 0; i < banks.length; i++) saved[i] = snapshotBank(banks[i]);
-        return GestureScenes.Scene.withBanks(saved, activeBank, tempoClock.bpm, masterLevel, percEffects).withPhrase(scenePhrase);
+        return GestureScenes.Scene.withBanks(saved, activeBank, tempoClock.bpm, masterLevel, percEffects)
+                .withPhrase(scenePhrase).withGroups(percussionAudio.bankGroups);
     }
 
     private void loadScene(GestureScenes.Scene scene) {
@@ -8782,8 +9507,13 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
     private void restoreScene(GestureScenes.Scene scene, long now, boolean keepClock, boolean play) {
         recordingClip = false;
-        if (engine.capturingSynthKeys()) capture = false;
+        if (dj44 != null) {
+            dj44.endScrubs(now);
+            dj44.resetSceneControls();
+        }
+        djScene = null;
         scenePhrase = scene.phrase;
+        if (engine.capturingSynthKeys()) capture = false;
         cancelBankTouch(now, keepClock);
         for (int index = 0; index < banks.length; index++) {
             banks[index].pause(now);
@@ -8798,6 +9528,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                     .putInt("percMaster", masterLevel).apply();
         }
         percussionAudio.tapeBrake = false;
+        setBankAssignments(scene.groups, now);
         percEffects = scene.effects;
         updatePercussionEffects();
         for (int i = 0; i < banks.length; i++) {
@@ -8810,7 +9541,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             if (bank.synth != null) bank.synth.restartClip(now);
             setModulation(bank, thorBuild() && saved != null ? saved.modulation : RoutModulation.Config.DEFAULT);
             bank.setBankMuted(saved != null && saved.muted);
-            if (saved == null) bank.clearRecordedLoops();
+            if (saved == null) bank.clearRecordedLoops(now);
             else bank.load(saved.takes, saved.groupMotions, saved.groupBlends, now);
             if (!play) bank.pause(now);
         }
@@ -8838,7 +9569,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (lane.duration == 0) return;
         if (clear) {
             rememberUndo();
-            engine.clear(lane);
+            engine.clear(lane, now);
             if (lane.duration == 0) {
                 selection = index;
                 touchReadout.setText(pathAddress(index)
@@ -8891,8 +9622,10 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             } else if (ringsMode) laneAction = ", tap to select and edit ring";
             else if (spaceMode) laneAction = ", tap to highlight and edit trajectory";
             else laneAction = ", tap to edit, hold for takeover";
+            String deck = djDeckMark(i);
             laneTiles[i].setContentDescription("Lane " + (i + 1) + ", "
                     + (lane.transportHeld ? "paused by transport, " : "") + state
+                    + (deck.isEmpty() ? "" : ", DJ44 " + deck)
                     + (lane.group == GestureEngine.NO_GROUP ? "" : ", " + groupName(lane.group))
                     + laneAction);
             laneTiles[i].invalidate();
@@ -8943,6 +9676,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         content.addView(format);
         Button editCc = button("CC assignments");
         PanelStyle.menuButton(editCc, thorBuild(), false);
+        PopupInk.action(editCc, false);
         editCc.setOnClickListener(view -> new CcEditor(paired.isChecked(), assignments).show());
         LinearLayout.LayoutParams ccLayout = new LinearLayout.LayoutParams(-1, dp(48));
         ccLayout.topMargin = dp(10);
@@ -8950,6 +9684,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (engine.percussionMode()) {
             Button percMidi = button("PERC MIDI NOTES");
             PanelStyle.menuButton(percMidi, thorBuild(), false);
+            PopupInk.action(percMidi, false);
             percMidi.setOnClickListener(view -> editPercMidi());
             content.addView(percMidi, new LinearLayout.LayoutParams(-1, dp(48)));
         }
@@ -8984,6 +9719,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             int node = pad;
             Button assignment = button(percNoteLabel(draft, node));
             PanelStyle.menuButton(assignment, thorBuild(), false);
+            PopupInk.action(assignment, false);
             assignment.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             assignment.setOnClickListener(view -> choosePercNote(draft, node, assignment));
             addPanelBelow(content, assignment, -1);
@@ -9060,6 +9796,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         }
 
         void show() {
+            boolean full = thorBuild();
+            boolean wide = full && getResources().getConfiguration().screenWidthDp >= 600;
             LinearLayout content = new LinearLayout(GestureActivity.this);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setPadding(0, dp(8), 0, 0);
@@ -9067,7 +9805,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             LinearLayout selectors = new LinearLayout(GestureActivity.this);
             for (int i = 0; i < laneSelectors.length; i++) {
                 int index = i;
-                Button selector = button(Integer.toString(i + 1));
+                Button selector = button(full ? "P" + (i + 1) : Integer.toString(i + 1));
                 selector.setContentDescription("Map lane " + (i + 1));
                 selector.setOnClickListener(view -> {
                     if (index == lane || !readLane()) return;
@@ -9083,17 +9821,25 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             help = label("", 12, MUTED);
             help.setPadding(0, dp(8), 0, dp(4));
             content.addView(help);
-            for (int i = 0; i < values.length; i += 2) {
-                LinearLayout row = new LinearLayout(GestureActivity.this);
+            LinearLayout fields = controlPanel(LinearLayout.VERTICAL);
+            LinearLayout row = null;
+            for (int i = 0; i < values.length; i++) {
+                if (i == 0 || (wide ? i == 3 : i % 2 == 0)) {
+                    row = controlPanel(LinearLayout.HORIZONTAL);
+                    row.setBaselineAligned(false);
+                    fields.addView(row);
+                }
                 addField(row, i);
-                if (i + 1 < values.length) addField(row, i + 1);
-                content.addView(row);
             }
-
-            RoutDialog.Builder builder = menu()
-                    .setTitle(paired ? "Automatic 14-bit CCs" : "Edit 7-bit CCs")
-                    .setView(scrollSettings(content)).setPositiveButton("Done", null);
-            if (!paired) builder.setNegativeButton("Cancel", null).setNeutralButton("Defaults", null);
+            if (full) content.addView(scrollSettings(fields), new LinearLayout.LayoutParams(-1, 0, 1));
+            else content.addView(fields);
+            RoutDialog.Builder builder = menu().upperEditor(GestureActivity.this)
+                    .setTitle(paired ? "AUTOMATIC 14-BIT CCs" : "EDIT 7-BIT CCs")
+                    .setView(full ? content : scrollSettings(content)).setPositiveButton("Done", null);
+            if (!paired) {
+                if (!full) builder.setNegativeButton("Cancel", null);
+                builder.setNeutralButton("Defaults", null);
+            }
             RoutDialog dialog = builder.show();
 
             renderLane();
@@ -9125,24 +9871,41 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             String name = GestureMidiMap.signalName(signal);
             LinearLayout group = new LinearLayout(GestureActivity.this);
             group.setOrientation(LinearLayout.VERTICAL);
-            group.setPadding(dp(4), dp(3), dp(4), 0);
-            group.addView(label(name, 12, MUTED));
+            group.setPadding(dp(thorBuild() ? 9 : 4), dp(thorBuild() ? 7 : 3), dp(thorBuild() ? 9 : 4), 0);
+            if (thorBuild()) {
+                group.setAddStatesFromChildren(true);
+                group.setBackground(PopupInk.parameterCard(GestureActivity.this));
+            }
+            group.addView(label(thorBuild() ? name.toUpperCase(Locale.ROOT) : name, 12, MUTED));
             if (paired) {
                 TextView value = label("", 15, INK);
                 PanelStyle.menuText(value, thorBuild(), false);
+                if (thorBuild()) {
+                    value.setGravity(Gravity.CENTER_VERTICAL);
+                    value.setMinHeight(dp(44));
+                }
                 values[signal] = value;
             } else {
                 EditText input = new EditText(GestureActivity.this);
                 input.setSingleLine(true);
                 input.setInputType(InputType.TYPE_CLASS_NUMBER);
                 PanelStyle.menuInput(input, thorBuild());
+                if (thorBuild()) {
+                    input.setBackground(null);
+                    input.setPadding(0, 0, 0, 0);
+                }
                 input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(3)});
                 input.setHint("Off");
                 values[signal] = input;
             }
             values[signal].setContentDescription(name + " CC");
             group.addView(values[signal], new LinearLayout.LayoutParams(-1, -2));
-            row.addView(group, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -2, 1);
+            if (thorBuild()) {
+                slot.topMargin = dp(5);
+                if (row.getChildCount() > 0) slot.setMarginStart(dp(5));
+            }
+            row.addView(group, slot);
         }
 
         private void renderLane() {
@@ -9150,7 +9913,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             help.setText(paired ? "MSB / LSB · Gate and Ready use one CC each"
                     : "CC 0–119 · Leave a field blank to turn it off");
             for (int i = 0; i < laneSelectors.length; i++) {
-                setButtonFill(laneSelectors[i], i == lane ? TRANSPORT_ACTIVE : SURFACE);
+                if (thorBuild()) PanelStyle.tab(laneSelectors[i], i == lane, laneColors[i]);
+                else setButtonFill(laneSelectors[i], i == lane ? TRANSPORT_ACTIVE : SURFACE);
                 laneSelectors[i].setTextColor(i == lane ? laneColors[i] : INK);
                 laneSelectors[i].setSelected(i == lane);
             }
@@ -9378,7 +10142,15 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             paint.setTypeface(thor ? PanelStyle.regular(getContext()) : Typeface.MONOSPACE);
             paint.setTextSize(dp(12));
             paint.setColor(color);
-            canvas.drawText(RoutPercussion.pathName(index), left, dp(16), paint);
+            String path = RoutPercussion.pathName(index);
+            canvas.drawText(path, left, dp(16), paint);
+            String deck = djDeckMark(index);
+            if (!deck.isEmpty()) {
+                float labelEnd = left + paint.measureText(path);
+                paint.setColor(PanelStyle.TEXT);
+                paint.setTextSize(dp(10));
+                canvas.drawText(deck, labelEnd + dp(4), dp(16), paint);
+            }
             if (takeoverLane == index || lane.overriding) {
                 paint.setColor(RECORD);
                 canvas.drawRect(right - dp(7), dp(7), right, dp(14), paint);
@@ -10079,5 +10851,13 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                 }
             }
         }
+    }
+    @Override public void recordClipMix(int bank, boolean synth, int strip, int control, int previous, int value) {
+        if (synth && bank == activeBank) recordControl(banks[bank].synth, NoutParameterClip.mixKey(strip, control), previous, value);
+        nextFrame();
+    }
+
+    @Override public boolean launchClip(int bank, int slot, long now) {
+        return banks[bank].synthMode() && banks[bank].synth.launchClip(slot, now, recordingClip && bank == activeBank);
     }
 }

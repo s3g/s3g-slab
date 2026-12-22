@@ -222,12 +222,19 @@ final class GestureEngine {
         NoutCorpus crossingCorpus;
         int crossingHome, crossingEdit, crossingContact;
         float crossingX, crossingY;
+        long lastBankPass = -1;
 
         int articulation() { return keyNote == RoutSynth.REST && playingKey == null ? 0 : keyPress; }
         void articulateKey() { keyPress = keyPress % 1023 + 1; }
         final RoutPercussion.Contact percussionContact = new RoutPercussion.Contact();
+        // Temporary performance region in original path milliseconds. A zero Out means path end.
+        int loopIn, loopOut;
+        boolean regionPlaying;
+        int regionEnd() { return loopOut == 0 ? duration : loopOut; }
+        int travelStart() { return regionPlaying ? loopIn : 0; }
+        int travelSpan() { return regionPlaying ? regionEnd() - loopIn : duration; }
         int phase;
-        int startPhase;
+        double startPhase;
         float speed = 1f;
         Direction direction = Direction.FORWARD;
         boolean retrigger = true;
@@ -252,7 +259,247 @@ final class GestureEngine {
         }
     }
 
+    /** Derive every subdivision from the original capture so reversing a turn is exact. */
+    static final class LoopSize {
+        private long full;
+        int divisions;
+        long length;
+
+        void capture(long duration) {
+            full = length = duration;
+            divisions = 0;
+        }
+
+        boolean turn(int detents) {
+            if (full == 0 || detents == 0) return false;
+            int previous = divisions;
+            if (detents > 0) {
+                divisions = Math.max(0, divisions - detents);
+                length = durationAtDivision();
+            } else {
+                for (int i = 0; i > detents && length > 20; i--) {
+                    divisions++;
+                    length = durationAtDivision();
+                }
+            }
+            return divisions != previous;
+        }
+
+        private long durationAtDivision() {
+            return Math.max(Math.min(full, 20), Math.round(Math.scalb((double) full, -divisions)));
+        }
+    }
+
     final Lane[] lanes = new Lane[LANES];
+    final BankLoop bankLoop = new BankLoop();
+
+    /** One DJ transport per mixer group. Banks share a clock and subdivision,
+     * while each captured path keeps its own speed, direction and entry phase. */
+    static final class GroupLoop {
+        final LoopSize size = new LoopSize();
+        private final GestureEngine[] banks;
+        private final int number;
+        private int members; // Banks with at least one captured path.
+        private long markedAt, origin, pausedAt = -1;
+        private boolean enabled;
+
+        GroupLoop(GestureEngine[] banks, int number) {
+            this.banks = banks;
+            this.number = number;
+        }
+
+        enum Availability { UNASSIGNED, IDLE, READY }
+
+        Availability availability(RoutBankGroups groups) {
+            boolean assigned = false;
+            for (int b = 0; b < banks.length; b++) {
+                if (groups.group(b) != number) continue;
+                assigned = true;
+                for (Lane lane : banks[b].lanes) {
+                    if (lane.playing && lane.duration > 0) return Availability.READY;
+                }
+            }
+            return assigned ? Availability.IDLE : Availability.UNASSIGNED;
+        }
+
+        boolean active() { return enabled; }
+        boolean marked() { return members != 0; }
+        void rewindGroup(RoutBankGroups groups, long now) {
+            for (int i = 0; i < banks.length; i++) {
+                if (groups.group(i) == number) banks[i].rewindPlayheads(now);
+            }
+            if (active()) restart(now);
+        }
+
+        boolean markIn(RoutBankGroups groups, long now) {
+            if (availability(groups) != Availability.READY) return false;
+            clear(now);
+            markedAt = now;
+            for (int b = 0; b < banks.length; b++) {
+                if (groups.group(b) == number && banks[b].bankLoop.capture(this, b, now)) members |= 1 << b;
+            }
+            return marked();
+        }
+
+        void releaseUnassigned(RoutBankGroups groups, long now) {
+            for (int b = 0; b < banks.length; b++) {
+                if (includes(b) && groups.group(b) != number) banks[b].bankLoop.detach(now);
+            }
+        }
+
+        private boolean includes(int bank) { return (members & (1 << bank)) != 0; }
+
+        private void remove(int bank) {
+            members &= ~(1 << bank);
+            if (members == 0) {
+                enabled = false;
+                pausedAt = -1;
+                size.capture(0);
+            }
+        }
+
+        void clear(long now) {
+            for (int b = 0; b < banks.length; b++) if (includes(b)) banks[b].bankLoop.detach(now);
+        }
+
+        void markOut(long now) {
+            if (enabled) {
+                // Anchor every path against the running clock before disabling it.
+                for (int b = 0; b < banks.length; b++) if (includes(b)) banks[b].bankLoop.anchorExit(now);
+                enabled = false;
+                pausedAt = -1;
+                for (int b = 0; b < banks.length; b++) if (includes(b)) banks[b].bankLoop.refreshMembers(now);
+            } else if (members != 0 && size.length == 0 && now - markedAt >= 20) {
+                size.capture(Math.min(Integer.MAX_VALUE, now - markedAt));
+                restart(now);
+            }
+        }
+
+        void resize(int detents, long now) {
+            if (size.turn(detents) && enabled) restart(now);
+        }
+
+        void restart(long now) {
+            if (size.length == 0) return;
+            enabled = true;
+            origin = now;
+            pausedAt = -1;
+            for (int b = 0; b < banks.length; b++) if (includes(b)) banks[b].bankLoop.startPass(now);
+            pauseIfIdle(now);
+        }
+
+        private void pauseIfIdle(long now) {
+            if (pausedAt >= 0) return;
+            for (int b = 0; b < banks.length; b++) {
+                if (!includes(b)) continue;
+                for (Lane lane : banks[b].lanes) if (lane.playing && banks[b].bankLoop.includes(lane)) return;
+            }
+            pausedAt = now;
+        }
+
+        private void resume(long now) {
+            if (pausedAt < 0) return;
+            origin += now - pausedAt;
+            pausedAt = -1;
+        }
+
+        private long passStart(double time) {
+            long clock = pausedAt >= 0 ? pausedAt : (long) Math.floor(time);
+            return clock - Math.floorMod(clock - origin, size.length);
+        }
+    }
+
+    final class BankLoop {
+        private final double[] entry = new double[LANES];
+        private int members, bankIndex;
+        private GroupLoop group;
+
+        boolean marked() { return members != 0; }
+        boolean includes(Lane lane) { return (members & (1 << lane.index)) != 0; }
+        boolean active() { return group != null && group.active(); }
+        boolean active(Lane lane) { return includes(lane) && active(); }
+        long length() { return group == null ? 0 : group.size.length; }
+
+        private boolean capture(GroupLoop owner, int index, long now) {
+            detach(now);
+            for (Lane lane : lanes) {
+                if (!lane.playing || lane.duration == 0) continue;
+                if (lane.regionPlaying) setRegion(lane, lane.loopIn, lane.loopOut, false, now);
+                members |= 1 << lane.index;
+                entry[lane.index] = lane.scrubPointer >= 0
+                        ? phaseAtPosition(lane, Math.round(lane.scrubPosition), lane.scrubBackward)
+                        : preciseElapsedPosition(lane, now) % cycleLength(lane);
+            }
+            if (!marked()) return false;
+            group = owner;
+            bankIndex = index;
+            return true;
+        }
+
+        private void anchorExit(long now) {
+            for (Lane lane : lanes) {
+                if (!includes(lane) || !lane.playing) continue;
+                double phase = preciseElapsedPosition(lane, now) % cycleLength(lane);
+                anchor(lane, now, phase);
+                lane.lastBankPass = -1;
+            }
+        }
+
+        private void refreshMembers(long now) {
+            for (Lane lane : lanes) if (includes(lane)) updatePlayback(lane, now);
+        }
+
+        private void startPass(long now) {
+            for (Lane lane : lanes) {
+                if (!includes(lane) || !lane.playing || lane.pointer >= 0 || lane.scrubPointer >= 0) continue;
+                anchor(lane, now, entry[lane.index]);
+                lane.lastBankPass = -1;
+                resetSynthGrid(lane);
+                updatePlayback(lane, now);
+            }
+        }
+
+        private void detach(long now) {
+            if (group == null) return;
+            boolean playing = active();
+            if (playing) anchorExit(now);
+            GroupLoop previous = group;
+            group = null;
+            if (playing) refreshMembers(now);
+            members = 0;
+            previous.remove(bankIndex);
+            if (previous.active()) previous.pauseIfIdle(now);
+        }
+
+        void forget(Lane lane, long now) {
+            if (!includes(lane)) return;
+            GroupLoop previous = group;
+            members &= ~(1 << lane.index);
+            lane.lastBankPass = -1;
+            if (!marked()) {
+                previous.remove(bankIndex);
+                group = null;
+            }
+            if (previous.active()) previous.pauseIfIdle(now);
+        }
+
+        void transportChanged(Lane lane, long now) {
+            if (!active(lane)) return;
+            if (!lane.playing) {
+                group.pauseIfIdle(now);
+                return;
+            }
+            group.resume(now);
+            double phase = (entry[lane.index] + (now - group.passStart(now)) * playbackSpeed(lane)) % cycleLength(lane);
+            anchor(lane, now, phase);
+        }
+
+        float marker(Lane lane, boolean end) {
+            double phase = entry[lane.index] + (end ? length() * (double) playbackSpeed(lane) : 0);
+            return pathTime(lane, (int) (phase % cycleLength(lane))) / (float) lane.duration;
+        }
+    }
+
     final GestureGroupMotion[] groupMotions = new GestureGroupMotion[GROUPS];
     private final GroupBlend[] groupBlends = new GroupBlend[GROUPS];
     int activeGroup;
@@ -344,7 +591,7 @@ final class GestureEngine {
     Lane putGeneratedPath(Lane lane, List<Sample> samples, int duration, long time, boolean replace) {
         if (!canGeneratePath(lane) || (!replace && lane.duration > 0) || samples.size() < 2
                 || duration < MIN_CAPTURE_MS || duration > MAX_CAPTURE_MS) return null;
-        if (lane.duration > 0) clear(lane);
+        if (lane.duration > 0) clear(lane, time);
         else lane.path.clear();
         lane.path.addAll(samples);
         lane.duration = duration;
@@ -570,29 +817,35 @@ final class GestureEngine {
         lane.transportHeld = false;
         if (lane.scrubPointer >= 0) {
             lane.playing = !lane.playing;
+            bankLoop.transportChanged(lane, time);
             return;
         }
         if (lane.playing) {
             if (!lane.overriding) advance(lane, time);
             else updateCursor(lane, time);
             lane.playing = false;
+            bankLoop.transportChanged(lane, time);
             lane.percussionContact.cancel();
             if (!lane.overriding) release(lane);
         } else {
             lane.pathArticulation++;
             anchor(lane, time, lane.phase);
             lane.playing = true;
+            bankLoop.transportChanged(lane, time);
             if (!lane.overriding) advance(lane, time);
         }
     }
 
-    void clear(Lane lane) {
+    void clear(Lane lane, long time) {
         if (lane.pointer >= 0 && !lane.overriding) return;
         boolean keepFinger = lane.overriding;
         lane.scrubPointer = -1;
         lane.transportHeld = false;
         lane.playing = false;
         lane.percussionContact.cancel();
+        bankLoop.forget(lane, time);
+        lane.regionPlaying = false;
+        lane.loopIn = lane.loopOut = 0;
         lane.duration = 0;
         lane.phase = 0;
         lane.keys = null;
@@ -616,9 +869,9 @@ final class GestureEngine {
         else release(lane);
     }
 
-    void clearRecordedLoops() {
+    void clearRecordedLoops(long time) {
         for (Lane lane : lanes) {
-            if (lane.duration > 0) clear(lane);
+            if (lane.duration > 0) clear(lane, time);
         }
         for (GestureGroupMotion motion : groupMotions) motion.load(null, 0);
     }
@@ -807,7 +1060,8 @@ final class GestureEngine {
 
     void scrubTo(Lane lane, float phase, long time, boolean moving) {
         if (lane.scrubPointer < 0) return;
-        float position = (phase - (float) Math.floor(phase)) * lane.duration;
+        float position = lane.regionPlaying ? bounded(phase * lane.duration, lane.loopIn, lane.regionEnd())
+                : (phase - (float) Math.floor(phase)) * lane.duration;
         float delta = position - lane.scrubPosition;
         if (Math.abs(delta) > lane.duration * .5f) delta -= Math.copySign(lane.duration, delta);
         lane.scrubRate = moving && time > lane.scrubTime ? delta / (time - lane.scrubTime) : 0;
@@ -820,12 +1074,7 @@ final class GestureEngine {
     void endScrub(Lane lane, long time) {
         if (lane.scrubPointer < 0) return;
         lane.scrubPointer = -1;
-        int phase = Math.round(lane.scrubPosition);
-        if (lane.direction == Direction.REVERSE) phase = lane.duration - phase;
-        else if (lane.direction == Direction.PING_PONG && lane.scrubBackward) {
-            phase = 2 * lane.duration - phase;
-        }
-        anchor(lane, time, Math.min(motionLength(lane) - 1, phase));
+        anchor(lane, time, phaseAtPosition(lane, Math.round(lane.scrubPosition), lane.scrubBackward));
         if (lane.playing) advance(lane, time);
         else release(lane);
     }
@@ -852,6 +1101,25 @@ final class GestureEngine {
         if (lane.playing) advance(lane, time);
     }
 
+    /** Re-cue paths together without launching paused paths or restarting Control Clips. */
+    boolean rewindPlayheads(long time) {
+        boolean changed = false;
+        for (Lane lane : lanes) {
+            if (lane.duration == 0 || lane.pointer >= 0 || lane.scrubPointer >= 0) continue;
+            changed = true;
+            if (synthMode()) release(lane);
+            if (bankLoop.active(lane)) {
+                // The shared loop clock restarts all running members at their own In marks below.
+                if (!lane.playing) anchor(lane, time, bankLoop.entry[lane.index]);
+            } else {
+                rewind(lane, time);
+                if (synthMode() && lane.playing) advanceSynthGrid(lane, time);
+            }
+        }
+        // The DJ transport restarts the shared group clock once after all banks have rewound.
+        return changed;
+    }
+
     void restartPhrase(long time) {
         for (GestureGroupMotion motion : groupMotions) motion.rewindPlaying(time);
         for (Lane lane : lanes) {
@@ -874,28 +1142,61 @@ final class GestureEngine {
         lane.speed = bounded(speed, .25f, 4f);
         lane.direction = direction;
         lane.retrigger = retrigger;
-        int next = position;
-        if (direction == Direction.REVERSE) next = lane.duration - position;
-        else if (direction == Direction.PING_PONG && back) next = 2 * lane.duration - position;
-        anchor(lane, time, Math.min(motionLength(lane) - 1, next));
+        anchor(lane, time, phaseAtPosition(lane, position, back));
         updatePlayback(lane, time);
     }
 
-    private static void anchor(Lane lane, long time, int phase) {
+    private static void anchor(Lane lane, long time, double phase) {
         lane.percussionContact.cancel();
-        lane.phase = phase;
+        lane.phase = (int) phase;
         lane.startPhase = phase;
         lane.pathCycle = 0;
         lane.playStart = time;
     }
 
+    // Store the full path intact. The transport, percussion crossings and synth grid
+    // share one phase-to-position conversion, including both legs of ping-pong.
+    private static int phaseAtPosition(Lane lane, int position, boolean back) {
+        int span = lane.travelSpan();
+        int offset = Math.max(0, Math.min(span, position - lane.travelStart()));
+        int phase = offset;
+        if (lane.direction == Direction.REVERSE) phase = span - offset;
+        else if (lane.direction == Direction.PING_PONG && back) phase = 2 * span - offset;
+        return Math.min(motionLength(lane) - 1, phase);
+    }
+
+    int regionCursor(Lane lane, long now) {
+        if (lane.playing && lane.scrubPointer < 0) updateCursor(lane, now);
+        return lane.scrubPointer >= 0 ? Math.round(lane.scrubPosition) : pathTime(lane, lane.phase);
+    }
+
+    void setRegion(Lane lane, int in, int out, boolean enabled, long now) {
+        if (lane.duration == 0 || in < 0 || out > lane.duration || in >= out) return;
+        boolean reanchor = lane.regionPlaying || enabled;
+        int position = regionCursor(lane, now);
+        boolean back = backward(lane, lane.phase);
+        lane.loopIn = in;
+        lane.loopOut = out;
+        lane.regionPlaying = enabled;
+        if (reanchor) {
+            // Jump to the entry edge only when the old cursor lies outside the new span.
+            if (enabled && (position < in || position > out)) position = back ? out : in;
+            anchor(lane, now, phaseAtPosition(lane, position, back));
+            lane.outputTime = -1;
+            resetSynthGrid(lane);
+            updatePlayback(lane, now);
+        }
+    }
+
     private static int motionLength(Lane lane) {
-        return motionLength(lane.duration, lane.direction);
+        return motionLength(lane.travelSpan(), lane.direction);
     }
 
     private static int motionLength(int duration, Direction direction) {
         return duration * (direction == Direction.PING_PONG ? 2 : 1);
     }
+
+    private long elapsedPosition(Lane lane, long time) { return (long) preciseElapsedPosition(lane,time); }
 
     private static int cycleLength(int duration, Direction direction, boolean retrigger, float speed, boolean notes) {
         int seam = !notes && (retrigger || direction != Direction.PING_PONG) ? Math.round(LOOP_GAP_MS * speed) : 0;
@@ -915,8 +1216,16 @@ final class GestureEngine {
         return motionLength(lane) + seam;
     }
 
-    private long elapsedPosition(Lane lane, long time) {
-        return lane.startPhase + (long) (Math.max(0L, time - lane.playStart) * (double) playbackSpeed(lane));
+    private double preciseElapsedPosition(Lane lane, long time) {
+        return elapsedAt(lane, Math.max(lane.playStart, time), playbackSpeed(lane));
+    }
+
+    private double elapsedAt(Lane lane, double time, float rate) {
+        if (bankLoop.active(lane)) {
+            long pass = bankLoop.group.passStart(time);
+            if (pass >= lane.playStart) return bankLoop.entry[lane.index] + (time - pass) * rate;
+        }
+        return lane.startPhase + (time - lane.playStart) * rate;
     }
 
     private void updateCursor(Lane lane, long time) {
@@ -1022,15 +1331,14 @@ final class GestureEngine {
 
     private static long synthPulseAt(double pulse) { return (long) Math.floor(pulse + 1e-9); }
 
-    private static double synthPhaseAt(Lane lane, double time, float rate) {
+    private double synthPhaseAt(Lane lane, double time, float rate) {
         int length = motionLength(lane);
-        double phase = (lane.startPhase + (time - lane.playStart) * rate) % length;
+        double phase = elapsedAt(lane, time, rate) % length;
         return phase < 0 ? phase + length : phase;
     }
 
     private Sample synthPhaseSample(Lane lane, double phase, float rate) {
-        double position = lane.direction == Direction.REVERSE ? lane.duration - phase
-                : phase > lane.duration ? 2 * lane.duration - phase : phase;
+        double position = pathPosition(lane, phase);
         return withLiveOffset(lane, loopSample(lane, (float) position,
                 backward(lane, (int) phase) ? -rate : rate));
     }
@@ -1050,7 +1358,10 @@ final class GestureEngine {
             rate = playbackSpeed(lane);
             divisions = RoutPercussion.divisions(synth.grids[lane.index]);
             long cycle = lane.playing ? elapsedPosition(lane, now) / length : 0;
-            double start = lane.playStart + (cycle * length - (double) lane.startPhase) / rate;
+            double start = lane.playStart + (cycle * length - lane.startPhase) / rate;
+            if (bankLoop.active(lane) && lane.playing) {
+                start = now - (preciseElapsedPosition(lane, now) % length) / rate;
+            }
             firstPulse = percussionClock.beat(start) * divisions;
             pulsesPerPhase = divisions * percussionClock.bpm / (60000d * rate);
         }
@@ -1147,29 +1458,50 @@ final class GestureEngine {
     }
 
     private void playPercussion(Lane lane, long now, RoutPercussion.HitSink output) {
-        RoutPercussion.Contact contact = lane.percussionContact;
         double start = Math.max(lane.playStart, now - 64);
+        RoutPercussion.Contact contact = lane.percussionContact;
+        if (contact.tracking()) start = Math.max(start, contact.time());
+        if (!bankLoop.active(lane)) {
+            percussionSpan(lane, start, now, lane.playStart, lane.startPhase, false, output);
+            return;
+        }
+        long pass = bankLoop.group.passStart(start);
+        while (true) {
+            long next = pass + bankLoop.length();
+            boolean wraps = next <= now;
+            boolean useEntry = pass >= lane.playStart;
+            percussionSpan(lane, start, wraps ? next : now, useEntry ? pass : lane.playStart,
+                    useEntry ? bankLoop.entry[lane.index] : lane.startPhase, wraps, output);
+            if (!wraps) return;
+            contact.lift();
+            start = pass = next;
+        }
+    }
+
+    private void percussionSpan(Lane lane, double start, long end, long anchorTime,
+                                double anchorPhase, boolean bankWrap, RoutPercussion.HitSink output) {
+        RoutPercussion.Contact contact = lane.percussionContact;
         double speed = playbackSpeed(lane);
         int length = motionLength(lane);
         if (!contact.tracking() || contact.time() < start) {
             contact.lift();
-            double position = (lane.startPhase + (start - lane.playStart) * speed) % length;
+            double position = (anchorPhase + (start - anchorTime) * speed) % length;
             percussionPoint(lane, contact, start, position, position == 0, output);
         }
         double time = contact.time();
-        double absolute = lane.startPhase + (time - lane.playStart) * speed;
+        double absolute = anchorPhase + (time - anchorTime) * speed;
         double cycleStart = Math.floor(absolute / length + 1e-10) * length;
         // Include the original path's sample resolution even when the lane is sped up.
         double step = Math.min(4, 8 / speed);
-        while (time < now - 1e-8) {
-            double next = Math.min(now, time + step);
-            double nextAbsolute = lane.startPhase + (next - lane.playStart) * speed;
+        while (time < end - 1e-8) {
+            double next = Math.min(end, time + step);
+            double nextAbsolute = anchorPhase + (next - anchorTime) * speed;
             double boundary = cycleStart + length;
             if (nextAbsolute >= boundary - 1e-8) {
-                time = lane.playStart + (boundary - lane.startPhase) / speed;
+                time = anchorTime + (boundary - anchorPhase) / speed;
                 percussionPoint(lane, contact, time, length, true, output);
                 contact.lift();
-                percussionPoint(lane, contact, time, 0, true, output);
+                if (!bankWrap || time < end - 1e-8) percussionPoint(lane, contact, time, 0, true, output);
                 cycleStart = boundary;
             } else {
                 time = next;
@@ -1180,8 +1512,7 @@ final class GestureEngine {
 
     private void percussionPoint(Lane lane, RoutPercussion.Contact contact, double at,
                                  double phase, boolean audition, RoutPercussion.HitSink output) {
-        double position = lane.direction == Direction.REVERSE ? lane.duration - phase
-                : phase > lane.duration ? 2 * lane.duration - phase : phase;
+        double position = pathPosition(lane, phase);
         Sample point = withLiveOffset(lane, loopSample(lane, (float) position, 1));
         float vx = point.vx * percussion.aspect;
         float speed = (float) Math.sqrt(vx * vx + point.vy * point.vy);
@@ -1191,14 +1522,18 @@ final class GestureEngine {
 
     private static boolean backward(Lane lane, int phase) {
         return lane.direction == Direction.REVERSE
-                || (lane.direction == Direction.PING_PONG && phase >= lane.duration);
+                || (lane.direction == Direction.PING_PONG && phase >= lane.travelSpan());
     }
 
     private static int pathTime(Lane lane, int phase) {
-        int time = Math.min(phase, motionLength(lane));
-        if (lane.direction == Direction.REVERSE) return lane.duration - time;
-        if (time > lane.duration) return 2 * lane.duration - time;
-        return time;
+        return (int) pathPosition(lane, Math.min(phase, motionLength(lane)));
+    }
+
+    private static double pathPosition(Lane lane, double phase) {
+        int span = lane.travelSpan();
+        double offset = lane.direction == Direction.REVERSE ? span - phase
+                : phase > span ? 2 * span - phase : phase;
+        return lane.travelStart() + offset;
     }
 
     float playhead(Lane lane) {
@@ -1357,6 +1692,16 @@ final class GestureEngine {
     }
 
     private void advance(Lane lane, long time) {
+        if (bankLoop.active(lane)) {
+            long pass = bankLoop.group.passStart(time);
+            if (pass != lane.lastBankPass) {
+                lane.playingKey = null;
+                lane.outputTime = -1;
+                lane.expression.reset();
+                lane.crossingCorpus = null;
+                lane.lastBankPass = pass;
+            }
+        }
         if (synthMode() && lane.keys != null) {
             int length = motionLength(lane);
             long elapsed = elapsedPosition(lane, time);
@@ -1505,7 +1850,7 @@ final class GestureEngine {
         GroupBlend blend = group == NO_GROUP ? null : groupBlends[group];
         boolean playing = lane.duration > 0 ? lane.playing : take.playing;
         boolean held = lane.duration > 0 && lane.transportHeld;
-        clear(lane);
+        clear(lane, time);
         restoreTake(lane, take, time, 0, playing, group);
         lane.transportHeld = held;
         if (group != NO_GROUP) setLoadedBlend(group, blend);
@@ -1531,15 +1876,16 @@ final class GestureEngine {
             if (lane.pointer >= 0) end(lane, time, false);
             endScrub(lane, time);
             if (saved == null) {
-                clear(lane);
+                clear(lane, time);
             } else if (saved.sameRecording(current)) {
                 boolean sameDirection = lane.direction == saved.direction;
                 int position = pathTime(lane, lane.phase);
                 int phase = sameDirection ? lane.phase
-                        : saved.direction == Direction.REVERSE ? saved.duration - position : position;
+                        : saved.direction == Direction.REVERSE ? lane.travelSpan() - (position - lane.travelStart())
+                        : position - lane.travelStart();
                 restoreTake(lane, saved, time, phase, lane.playing, saved.group);
             } else {
-                clear(lane);
+                clear(lane, time);
                 restoreTake(lane, saved, time, 0, saved.playing, saved.group);
             }
         }
@@ -1568,7 +1914,7 @@ final class GestureEngine {
 
     void load(Take[] takes, GestureGroupMotion.State[] motions, GroupBlend[] blends, long time) {
         pause(time);
-        clearRecordedLoops();
+        clearRecordedLoops(time);
         if (motions != null) {
             for (int i = 0; i < groupMotions.length; i++) groupMotions[i].load(motions[i], time);
         }
@@ -1869,6 +2215,21 @@ final class GestureEngine {
 
     RoutModulation.Config modulation = RoutModulation.Config.DEFAULT;
     boolean bankMuted;
+
+    boolean stripMuted(int strip) {
+        int mask = synthMode() ? synth.muteMask : percussionMode() ? percussion.muteMask : 0;
+        return (mask & (1 << strip)) != 0;
+    }
+
+    void toggleStripMute(int strip) {
+        if (synthMode()) {
+            synth.muteMask ^= 1 << strip;
+            synth.updateMix();
+        } else if (percussionMode()) {
+            percussion.muteMask ^= 1 << strip;
+            percussion.updateMix(strip);
+        }
+    }
 
     void setBankMuted(boolean muted) {
         bankMuted = muted;

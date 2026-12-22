@@ -60,7 +60,7 @@ final class RoutController {
                 if (down) navigate(code, event.getEventTime(), false);
                 return true;
             case KeyEvent.KEYCODE_BUTTON_A:
-                if (owner.chainNavigationPanel() == null) {
+                if (owner.controllerUpperPanel() == null) {
                     return owner.controllerButton(code, down && event.getRepeatCount() == 0);
                 }
                 // A also activates the highlighted control on a chain page.
@@ -122,7 +122,7 @@ final class RoutController {
         if (hy != 0 && hy != hatY) navigate(hy < 0 ? KeyEvent.KEYCODE_DPAD_UP : KeyEvent.KEYCODE_DPAD_DOWN, time, true);
         hatX = hx;
         hatY = hy;
-        if (!owner.controllerEditorOpen() && owner.chainNavigationPanel() == null) owner.controllerSticks(x, rightX, rightY);
+        if (!owner.controllerEditorOpen() && owner.controllerUpperPanel() == null) owner.controllerSticks(x, rightX, rightY);
         return true;
     }
 
@@ -146,7 +146,7 @@ final class RoutController {
     private void highlight(View view, boolean editing) {
         focused = view;
         adjustSlider = editing;
-        if (owner.chainNavigationPanel() != null) {
+        if (owner.controllerUpperPanel() != null) {
             Rect bounds = new Rect();
             view.getDrawingRect(bounds);
             view.requestRectangleOnScreen(bounds, true);
@@ -160,7 +160,7 @@ final class RoutController {
     }
 
     private ViewGroup navigationRoot() {
-        ViewGroup panel = owner.chainNavigationPanel();
+        ViewGroup panel = owner.controllerUpperPanel();
         return panel == null ? deck : panel;
     }
 
