@@ -1,0 +1,520 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1508" viewBox="0 0 1200 1508" role="img" aria-labelledby="title desc">
+<title id="title">Faderfox DJ44 · s3g SLAB control map</title>
+<desc id="desc">Fifteen numbered callouts identify the mixer, performance controls and readouts. On each deck, the two FX Assign keys select the path strip, Filter On/Off toggles MIX and SENDS, and CUP mutes that strip.</desc>
+<defs>
+<style>
+.shell{fill:#eeeeec;stroke:#252525;stroke-width:2}.plate{fill:#ddddda;stroke:#252525;stroke-width:1.5}.key,.ring{fill:white;stroke:#252525;stroke-width:1.6}
+.glass{fill:#fafaf9;stroke:#252525;stroke-width:1.6}.seam{fill:none;stroke:#737370;stroke-width:1.1}.lead{fill:none;stroke:#252525;stroke-width:1.45}.thin{fill:none;stroke:#b7b7b4;stroke-width:1}
+.call-line{fill:none;stroke:#555551;stroke-width:1.35;stroke-dasharray:4 2.5;stroke-linecap:round;stroke-linejoin:round}
+.lamp{fill:#6b6b69;stroke:#252525;stroke-width:.8}.off{fill:white;stroke:#686865;stroke-width:1}.ink,.disc{fill:#252525}.seg{fill:#eee}
+text{fill:#252525;font-family:Arial,Helvetica,sans-serif}.title{font-size:19px;font-weight:700;letter-spacing:1px}.section{font-size:15px;font-weight:700;letter-spacing:1px}
+.hw,.hwsmall,.micro,.foot,.mono{font-family:Menlo,Monaco,monospace}.hw{font-size:9.5px}.hwsmall{font-size:8.5px}.micro{font-size:9px;letter-spacing:.7px}
+.panelname{font-size:13px;font-weight:700;letter-spacing:1px}.padtext{font-size:10px;font-weight:700}
+.whiteNum,.blackNum{font-size:12px;font-weight:700}.whiteNum{fill:white}.keyhead{font-size:16px;font-weight:700}.detail{font-size:15px;fill:#454545}.foot,.mono{font-size:12px}.foot{fill:#555}
+</style>
+<g id="knob"><circle r="19" class="plate"/><circle r="14.5" class="key"/><path class="lead" d="M0 -14V-5"/><path class="seam" d="M-21 9l-3 1M-23 0h-3M-20 -10l-3 -1M-13 -17l-2 -3M0 -21v-3M13 -17l2 -3M20 -10l3 -1M23 0h3M21 9l3 1"/></g>
+<g id="encoder"><circle r="22" class="plate"/><circle r="17" class="key"/><path d="M-12 -10a16 16 0 0 1 14 -5" class="seam"/></g>
+<g id="vertical"><rect x="-4" y="-74" width="8" height="157" rx="3" class="ink"/><path d="M-26 -69h14M-23 -45h11M-23 -21h11M-26 3h14M-23 27h11M-23 51h11M-26 75h14" class="seam"/><rect x="-17" y="-6" width="34" height="23" rx="3" class="plate"/><path d="M-15 4h30" class="lead"/></g>
+</defs>
+<rect x="0" y="0" width="1200" height="1508" rx="0" class="key"/>
+<text x="55" y="48" class="title" text-anchor="start">FADERFOX DJ44  ·  s3g SLAB CONTROL MAP</text>
+<text x="1145" y="48" class="mono" text-anchor="end">SLAB CONTROLLER PRESET</text>
+<path d="M55 66H1145" class="lead"/>
+<g id="front-panel" transform="translate(-55 -45) scale(.97)">
+<rect x="200" y="152" width="951" height="686" rx="53" class="shell"/>
+<rect x="216" y="166" width="919" height="658" rx="42" class="glass"/>
+<path d="M1017 177V811M225 309H1017M225 694H1017M620 176V243" class="seam"/>
+<text x="403" y="197" class="panelname" text-anchor="middle">FX 1/3</text>
+<text x="835" y="197" class="panelname" text-anchor="middle">FX 2/4</text>
+<use href="#knob" x="269" y="230"/>
+<text x="269" y="261" class="hw" text-anchor="middle">DRY/WET</text>
+<text x="269" y="237" class="padtext" text-anchor="middle">A</text>
+<circle cx="269" cy="280" r="13" class="key"/>
+<circle cx="247" cy="280" r="3" class="lamp"/>
+<text x="269" y="304" class="hwsmall" text-anchor="middle">ON/OFF</text>
+<use href="#knob" x="362" y="230"/>
+<text x="362" y="261" class="hw" text-anchor="middle">PARAM 1</text>
+<text x="362" y="237" class="padtext" text-anchor="middle">B</text>
+<circle cx="362" cy="280" r="13" class="key"/>
+<circle cx="340" cy="280" r="3" class="lamp"/>
+<text x="362" y="304" class="hwsmall" text-anchor="middle">RESET</text>
+<use href="#knob" x="454" y="230"/>
+<text x="454" y="261" class="hw" text-anchor="middle">PARAM 2</text>
+<text x="454" y="237" class="padtext" text-anchor="middle">C</text>
+<circle cx="454" cy="280" r="13" class="key"/>
+<circle cx="432" cy="280" r="3" class="lamp"/>
+<text x="454" y="304" class="hwsmall" text-anchor="middle">BTN 1</text>
+<use href="#knob" x="546" y="230"/>
+<text x="546" y="261" class="hw" text-anchor="middle">PARAM 3</text>
+<text x="546" y="237" class="padtext" text-anchor="middle">D</text>
+<circle cx="546" cy="280" r="13" class="key"/>
+<circle cx="524" cy="280" r="3" class="lamp"/>
+<text x="546" y="304" class="hwsmall" text-anchor="middle">BTN 2</text>
+<use href="#knob" x="697" y="230"/>
+<text x="697" y="261" class="hw" text-anchor="middle">DRY/WET</text>
+<text x="697" y="237" class="padtext" text-anchor="middle">E</text>
+<circle cx="697" cy="280" r="13" class="key"/>
+<circle cx="675" cy="280" r="3" class="lamp"/>
+<text x="697" y="304" class="hwsmall" text-anchor="middle">ON/OFF</text>
+<use href="#knob" x="789" y="230"/>
+<text x="789" y="261" class="hw" text-anchor="middle">PARAM 1</text>
+<text x="789" y="237" class="padtext" text-anchor="middle">F</text>
+<circle cx="789" cy="280" r="13" class="key"/>
+<circle cx="767" cy="280" r="3" class="lamp"/>
+<text x="789" y="304" class="hwsmall" text-anchor="middle">RESET</text>
+<use href="#knob" x="881" y="230"/>
+<text x="881" y="261" class="hw" text-anchor="middle">PARAM 2</text>
+<text x="881" y="237" class="padtext" text-anchor="middle">G</text>
+<circle cx="881" cy="280" r="13" class="key"/>
+<circle cx="859" cy="280" r="3" class="lamp"/>
+<text x="881" y="304" class="hwsmall" text-anchor="middle">BTN 1</text>
+<use href="#knob" x="973" y="230"/>
+<text x="973" y="261" class="hw" text-anchor="middle">PARAM 3</text>
+<text x="973" y="237" class="padtext" text-anchor="middle">H</text>
+<circle cx="973" cy="280" r="13" class="key"/>
+<circle cx="951" cy="280" r="3" class="lamp"/>
+<text x="973" y="304" class="hwsmall" text-anchor="middle">BTN 2</text>
+<g transform="translate(1094 207) rotate(45)"><rect x="-16" y="-16" width="32" height="32" rx="4" class="plate"/><path d="M-10 -5l5 -5h10l5 5v15h-20z" class="glass"/></g>
+<text x="1075" y="260" class="micro" text-anchor="middle">FADERFOX</text>
+<text x="1075" y="287" class="title" text-anchor="middle">DJ44</text>
+<circle cx="611" cy="270" r="3" class="off"/>
+<circle cx="611" cy="284" r="3" class="off"/>
+<circle cx="631" cy="270" r="3" class="off"/>
+<circle cx="631" cy="284" r="3" class="off"/>
+<circle cx="611" cy="342" r="3" class="off"/>
+<circle cx="611" cy="356" r="3" class="off"/>
+<circle cx="631" cy="342" r="3" class="off"/>
+<circle cx="631" cy="356" r="3" class="off"/>
+<circle cx="571" cy="356" r="13" class="key"/>
+<circle cx="571" cy="328" r="3" class="off"/>
+<circle cx="670" cy="356" r="13" class="key"/>
+<circle cx="670" cy="328" r="3" class="off"/>
+<text x="621" y="254" class="hwsmall" text-anchor="middle">FX SELECT</text>
+<text x="621" y="376" class="hwsmall" text-anchor="middle">DECK SELECT</text>
+<use href="#encoder" x="273" y="354"/>
+<text x="273" y="385" class="hw" text-anchor="middle">SEEK</text>
+<rect x="234" y="393" width="78" height="174" rx="5" class="glass"/>
+<text x="273" y="405" class="hwsmall" text-anchor="middle">LOOP</text>
+<rect x="246" y="411" width="54" height="29" rx="2" class="ink"/>
+<text x="273" y="462" class="hwsmall" text-anchor="middle">SIZE</text>
+<use href="#encoder" x="273" y="491"/>
+<circle cx="253" cy="545" r="13" class="key"/>
+<text x="253" y="564" class="hwsmall" text-anchor="middle">IN</text>
+<circle cx="293" cy="545" r="13" class="key"/>
+<text x="293" y="564" class="hwsmall" text-anchor="middle">OUT</text>
+<circle cx="273" cy="526" r="3" class="off"/>
+<use href="#encoder" x="273" y="612"/>
+<text x="273" y="643" class="hw" text-anchor="middle">PITCH</text>
+<circle cx="273" cy="665" r="13" class="key"/>
+<circle cx="251" cy="665" r="3" class="lamp"/>
+<text x="273" y="689" class="hwsmall" text-anchor="middle">SYNC</text>
+<use href="#encoder" x="965" y="354"/>
+<text x="965" y="385" class="hw" text-anchor="middle">SEEK</text>
+<rect x="926" y="393" width="78" height="174" rx="5" class="glass"/>
+<text x="965" y="405" class="hwsmall" text-anchor="middle">LOOP</text>
+<rect x="938" y="411" width="54" height="29" rx="2" class="ink"/>
+<text x="965" y="462" class="hwsmall" text-anchor="middle">SIZE</text>
+<use href="#encoder" x="965" y="491"/>
+<circle cx="945" cy="545" r="13" class="key"/>
+<text x="945" y="564" class="hwsmall" text-anchor="middle">IN</text>
+<circle cx="985" cy="545" r="13" class="key"/>
+<text x="985" y="564" class="hwsmall" text-anchor="middle">OUT</text>
+<circle cx="965" cy="526" r="3" class="off"/>
+<use href="#encoder" x="965" y="612"/>
+<text x="965" y="643" class="hw" text-anchor="middle">PITCH</text>
+<circle cx="965" cy="665" r="13" class="key"/>
+<circle cx="943" cy="665" r="3" class="lamp"/>
+<text x="965" y="689" class="hwsmall" text-anchor="middle">SYNC</text>
+<use href="#knob" x="383" y="354"/>
+<text x="383" y="385" class="hw" text-anchor="middle">GAIN</text>
+<use href="#knob" x="477" y="354"/>
+<text x="477" y="385" class="hw" text-anchor="middle">HIGH</text>
+<use href="#knob" x="477" y="438"/>
+<text x="477" y="469" class="hw" text-anchor="middle">MID</text>
+<use href="#knob" x="477" y="525"/>
+<text x="477" y="556" class="hw" text-anchor="middle">LOW</text>
+<use href="#knob" x="383" y="525"/>
+<text x="383" y="556" class="hw" text-anchor="middle">PAN</text>
+<text x="384.0" y="417" class="hwsmall" text-anchor="middle">FX ASSIGN</text>
+<circle cx="363" cy="447" r="13" class="key"/>
+<path d="M363 447m5 -5l-5 5 5 5" class="lead"/>
+<circle cx="363" cy="429" r="3" class="off"/>
+<circle cx="405" cy="447" r="13" class="key"/>
+<path d="M405 447m-5 -5l5 5 -5 5" class="lead"/>
+<circle cx="405" cy="429" r="3" class="off"/>
+<circle cx="477" cy="592" r="13" class="key"/>
+<circle cx="455" cy="592" r="3" class="lamp"/>
+<text x="477" y="616" class="hwsmall" text-anchor="middle">KILL</text>
+<use href="#knob" x="383" y="612"/>
+<text x="383" y="643" class="hw" text-anchor="middle">FILTER</text>
+<circle cx="383" cy="665" r="13" class="key"/>
+<circle cx="361" cy="665" r="3" class="lamp"/>
+<text x="383" y="668" class="hwsmall" text-anchor="middle">M/S</text>
+<text x="383" y="689" class="hwsmall" text-anchor="middle">ON/OFF</text>
+<use href="#knob" x="856" y="354"/>
+<text x="856" y="385" class="hw" text-anchor="middle">GAIN</text>
+<use href="#knob" x="762" y="354"/>
+<text x="762" y="385" class="hw" text-anchor="middle">HIGH</text>
+<use href="#knob" x="762" y="438"/>
+<text x="762" y="469" class="hw" text-anchor="middle">MID</text>
+<use href="#knob" x="762" y="525"/>
+<text x="762" y="556" class="hw" text-anchor="middle">LOW</text>
+<use href="#knob" x="856" y="525"/>
+<text x="856" y="556" class="hw" text-anchor="middle">PAN</text>
+<text x="857.0" y="417" class="hwsmall" text-anchor="middle">FX ASSIGN</text>
+<circle cx="836" cy="447" r="13" class="key"/>
+<path d="M836 447m5 -5l-5 5 5 5" class="lead"/>
+<circle cx="836" cy="429" r="3" class="off"/>
+<circle cx="878" cy="447" r="13" class="key"/>
+<path d="M878 447m-5 -5l5 5 -5 5" class="lead"/>
+<circle cx="878" cy="429" r="3" class="off"/>
+<circle cx="762" cy="592" r="13" class="key"/>
+<circle cx="740" cy="592" r="3" class="lamp"/>
+<text x="762" y="616" class="hwsmall" text-anchor="middle">KILL</text>
+<use href="#knob" x="856" y="612"/>
+<text x="856" y="643" class="hw" text-anchor="middle">FILTER</text>
+<circle cx="856" cy="665" r="13" class="key"/>
+<circle cx="834" cy="665" r="3" class="lamp"/>
+<text x="856" y="668" class="hwsmall" text-anchor="middle">M/S</text>
+<text x="856" y="689" class="hwsmall" text-anchor="middle">ON/OFF</text>
+<use href="#vertical" x="571" y="484"/>
+<use href="#vertical" x="670" y="484"/>
+<circle cx="608" cy="420" r="4" class="off"/>
+<circle cx="608" cy="439" r="4" class="off"/>
+<circle cx="608" cy="458" r="4" class="lamp"/>
+<circle cx="608" cy="477" r="4" class="lamp"/>
+<circle cx="608" cy="496" r="4" class="lamp"/>
+<circle cx="608" cy="515" r="4" class="lamp"/>
+<circle cx="608" cy="534" r="4" class="lamp"/>
+<circle cx="608" cy="553" r="4" class="lamp"/>
+<circle cx="634" cy="420" r="4" class="off"/>
+<circle cx="634" cy="439" r="4" class="off"/>
+<circle cx="634" cy="458" r="4" class="off"/>
+<circle cx="634" cy="477" r="4" class="lamp"/>
+<circle cx="634" cy="496" r="4" class="lamp"/>
+<circle cx="634" cy="515" r="4" class="lamp"/>
+<circle cx="634" cy="534" r="4" class="lamp"/>
+<circle cx="634" cy="553" r="4" class="lamp"/>
+<text x="621" y="585" class="hwsmall" text-anchor="middle">LEVEL METERS</text>
+<path d="M548 614v14" class="seam"/>
+<path d="M572 614v8" class="seam"/>
+<path d="M596 614v8" class="seam"/>
+<path d="M620 614v14" class="seam"/>
+<path d="M644 614v8" class="seam"/>
+<path d="M668 614v8" class="seam"/>
+<path d="M692 614v14" class="seam"/>
+<rect x="538" y="651" width="167" height="7" rx="3" class="ink"/>
+<rect x="609" y="638" width="25" height="36" rx="3" class="plate"/>
+<path d="M621 640v32" class="lead"/>
+<text x="477" y="655" class="micro" text-anchor="middle">DECK A/C</text>
+<text x="762" y="655" class="micro" text-anchor="middle">DECK B/D</text>
+<rect x="262" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="286" cy="725" r="18" class="key"/>
+<text x="286" y="729" class="padtext" text-anchor="middle">BNK</text>
+<rect x="262" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="286" cy="784" r="18" class="key"/>
+<text x="286" y="788" class="padtext" text-anchor="middle">PLAY</text>
+<circle cx="268" cy="767" r="3" class="lamp"/>
+<rect x="341" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="365" cy="725" r="18" class="key"/>
+<text x="365" y="729" class="padtext" text-anchor="middle">1</text>
+<circle cx="347" cy="708" r="3" class="lamp"/>
+<rect x="341" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="365" cy="784" r="18" class="key"/>
+<text x="365" y="788" class="padtext" text-anchor="middle">CUE</text>
+<rect x="401" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="425" cy="725" r="18" class="key"/>
+<text x="425" y="729" class="padtext" text-anchor="middle">2</text>
+<circle cx="407" cy="708" r="3" class="lamp"/>
+<rect x="401" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="425" cy="784" r="18" class="key"/>
+<text x="425" y="783" class="padtext" text-anchor="middle">CUP</text>
+<text x="425" y="794" class="hwsmall" text-anchor="middle">MUTE</text>
+<rect x="461" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="485" cy="725" r="18" class="key"/>
+<text x="485" y="729" class="padtext" text-anchor="middle">3</text>
+<circle cx="467" cy="708" r="3" class="lamp"/>
+<rect x="461" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="485" cy="784" r="18" class="key"/>
+<text x="485" y="788" class="padtext" text-anchor="middle">−</text>
+<rect x="521" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="545" cy="725" r="18" class="key"/>
+<text x="545" y="729" class="padtext" text-anchor="middle">4</text>
+<circle cx="527" cy="708" r="3" class="lamp"/>
+<rect x="521" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="545" cy="784" r="18" class="key"/>
+<text x="545" y="788" class="padtext" text-anchor="middle">+</text>
+<circle cx="325" cy="716" r="3" class="off"/>
+<circle cx="325" cy="738" r="3" class="off"/>
+<rect x="674" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="698" cy="725" r="18" class="key"/>
+<text x="698" y="729" class="padtext" text-anchor="middle">BNK</text>
+<rect x="674" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="698" cy="784" r="18" class="key"/>
+<text x="698" y="788" class="padtext" text-anchor="middle">PLAY</text>
+<circle cx="680" cy="767" r="3" class="lamp"/>
+<rect x="751" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="775" cy="725" r="18" class="key"/>
+<text x="775" y="729" class="padtext" text-anchor="middle">1</text>
+<circle cx="757" cy="708" r="3" class="lamp"/>
+<rect x="751" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="775" cy="784" r="18" class="key"/>
+<text x="775" y="788" class="padtext" text-anchor="middle">CUE</text>
+<rect x="811" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="835" cy="725" r="18" class="key"/>
+<text x="835" y="729" class="padtext" text-anchor="middle">2</text>
+<circle cx="817" cy="708" r="3" class="lamp"/>
+<rect x="811" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="835" cy="784" r="18" class="key"/>
+<text x="835" y="783" class="padtext" text-anchor="middle">CUP</text>
+<text x="835" y="794" class="hwsmall" text-anchor="middle">MUTE</text>
+<rect x="871" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="895" cy="725" r="18" class="key"/>
+<text x="895" y="729" class="padtext" text-anchor="middle">3</text>
+<circle cx="877" cy="708" r="3" class="lamp"/>
+<rect x="871" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="895" cy="784" r="18" class="key"/>
+<text x="895" y="788" class="padtext" text-anchor="middle">−</text>
+<rect x="931" y="702" width="48" height="46" rx="3" class="plate"/>
+<circle cx="955" cy="725" r="18" class="key"/>
+<text x="955" y="729" class="padtext" text-anchor="middle">4</text>
+<circle cx="937" cy="708" r="3" class="lamp"/>
+<rect x="931" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="955" cy="784" r="18" class="key"/>
+<text x="955" y="788" class="padtext" text-anchor="middle">+</text>
+<circle cx="737" cy="716" r="3" class="off"/>
+<circle cx="737" cy="738" r="3" class="off"/>
+<rect x="597" y="761" width="48" height="46" rx="3" class="plate"/>
+<circle cx="621" cy="784" r="18" class="key"/>
+<text x="621" y="788" class="padtext" text-anchor="middle">SHIFT</text>
+<circle cx="1048" cy="582" r="13" class="key"/>
+<circle cx="1094" cy="582" r="13" class="key"/>
+<use href="#knob" x="1073" y="354"/>
+<text x="1073" y="385" class="hw" text-anchor="middle">MAIN</text>
+<use href="#knob" x="1073" y="438"/>
+<text x="1073" y="469" class="hw" text-anchor="middle">MIX</text>
+<use href="#knob" x="1073" y="522"/>
+<text x="1073" y="553" class="hw" text-anchor="middle">MONITOR</text>
+<use href="#encoder" x="1073" y="635"/>
+<text x="1073" y="666" class="hw" text-anchor="middle">TREE</text>
+<use href="#encoder" x="1073" y="720"/>
+<text x="1073" y="751" class="hw" text-anchor="middle">BROWSER</text>
+<circle cx="1048" cy="784" r="13" class="key"/>
+<text x="1048" y="808" class="hwsmall" text-anchor="middle">A/C</text>
+<circle cx="1094" cy="784" r="13" class="key"/>
+<text x="1094" y="808" class="hwsmall" text-anchor="middle">B/D</text>
+<text x="1070" y="813" class="hwsmall" text-anchor="middle">LOAD</text>
+<g transform="translate(259 415)">
+<polygon points="1,0 10,0 8,2 3,2" class="seg"/>
+<polygon points="11,1 11,9 9,8 9,3" class="seg"/>
+<polygon points="11,11 11,19 9,17 9,12" class="seg"/>
+<polygon points="1,20 10,20 8,18 3,18" class="seg"/>
+<polygon points="0,11 2,12 2,17 0,19" class="seg"/>
+<polygon points="0,1 2,3 2,8 0,10" class="seg"/>
+</g>
+<g transform="translate(275 415)">
+<polygon points="11,1 11,9 9,8 9,3" class="seg"/>
+<polygon points="11,11 11,19 9,17 9,12" class="seg"/>
+</g>
+<g transform="translate(951 415)">
+<polygon points="1,0 10,0 8,2 3,2" class="seg"/>
+<polygon points="11,1 11,9 9,8 9,3" class="seg"/>
+<polygon points="11,11 11,19 9,17 9,12" class="seg"/>
+<polygon points="1,20 10,20 8,18 3,18" class="seg"/>
+<polygon points="0,11 2,12 2,17 0,19" class="seg"/>
+<polygon points="0,1 2,3 2,8 0,10" class="seg"/>
+</g>
+<g transform="translate(967 415)">
+<polygon points="1,0 10,0 8,2 3,2" class="seg"/>
+<polygon points="0,1 2,3 2,8 0,10" class="seg"/>
+<polygon points="2,10 4,9 8,9 10,10 8,11 4,11" class="seg"/>
+<polygon points="11,11 11,19 9,17 9,12" class="seg"/>
+<polygon points="1,20 10,20 8,18 3,18" class="seg"/>
+</g>
+<g id="panel-callouts">
+  <g id="callout-1">
+    <path d="M269 142V205" class="call-line"/>
+    <circle cx="269" cy="130" r="12" class="disc"/>
+    <text x="269" y="134" class="whiteNum" text-anchor="middle">1</text>
+  </g>
+  <g id="callout-2">
+    <path d="M1180 317H893L873 337" class="call-line"/>
+    <circle cx="1193" cy="317" r="12" class="disc"/>
+    <text x="1193" y="321" class="whiteNum" text-anchor="middle">2</text>
+  </g>
+  <g id="callout-3">
+    <path d="M589 142V391L573 409" class="call-line"/>
+    <circle cx="589" cy="130" r="12" class="disc"/>
+    <text x="589" y="134" class="whiteNum" text-anchor="middle">3</text>
+  </g>
+  <g id="callout-4">
+    <path d="M585 851V696L609 674" class="call-line"/>
+    <circle cx="585" cy="864" r="12" class="disc"/>
+    <text x="585" y="868" class="whiteNum" text-anchor="middle">4</text>
+  </g>
+  <g id="callout-5">
+    <path d="M171 577H462L467 582" class="call-line"/>
+    <circle cx="158" cy="577" r="12" class="disc"/>
+    <text x="158" y="581" class="whiteNum" text-anchor="middle">5</text>
+  </g>
+  <g id="callout-6">
+    <path d="M171 354H250" class="call-line"/>
+    <circle cx="158" cy="354" r="12" class="ring"/>
+    <text x="158" y="358" class="blackNum" text-anchor="middle">6</text>
+  </g>
+  <g id="callout-7">
+    <path d="M171 612H250" class="call-line"/>
+    <circle cx="158" cy="612" r="12" class="ring"/>
+    <text x="158" y="616" class="blackNum" text-anchor="middle">7</text>
+  </g>
+  <g id="callout-8">
+    <path d="M331 851V756L341 746" class="call-line"/>
+    <circle cx="331" cy="864" r="12" class="ring"/>
+    <text x="331" y="868" class="blackNum" text-anchor="middle">8</text>
+  </g>
+  <g id="callout-9">
+    <path d="M171 784H261" class="call-line"/>
+    <circle cx="158" cy="784" r="12" class="ring"/>
+    <text x="158" y="788" class="blackNum" text-anchor="middle">9</text>
+  </g>
+  <g id="callout-10">
+    <path d="M1180 720H1096" class="call-line"/>
+    <circle cx="1193" cy="720" r="12" class="ring"/>
+    <text x="1193" y="724" class="blackNum" text-anchor="middle">10</text>
+  </g>
+  <g id="callout-11">
+    <path d="M171 425H245" class="call-line"/>
+    <circle cx="158" cy="425" r="12" class="ring"/>
+    <text x="158" y="429" class="blackNum" text-anchor="middle">11</text>
+  </g>
+  <g id="callout-12">
+    <path d="M653 142V392L635 415" class="call-line"/>
+    <circle cx="653" cy="130" r="12" class="ring"/>
+    <text x="653" y="134" class="blackNum" text-anchor="middle">12</text>
+  </g>
+  <g id="callout-13">
+    <path d="M171 491H250" class="call-line"/>
+    <circle cx="158" cy="491" r="12" class="ring"/>
+    <text x="158" y="495" class="blackNum" text-anchor="middle">13</text>
+  </g>
+  <g id="callout-14">
+    <path d="M1180 354H1100" class="call-line"/>
+    <circle cx="1193" cy="354" r="12" class="disc"/>
+    <text x="1193" y="358" class="whiteNum" text-anchor="middle">14</text>
+  </g>
+  <g id="callout-15">
+    <path d="M621 851V808" class="call-line"/>
+    <circle cx="621" cy="864" r="12" class="ring"/>
+    <text x="621" y="868" class="blackNum" text-anchor="middle">15</text>
+  </g>
+</g>
+</g>
+<text x="55" y="825" class="section" text-anchor="start">MIX  /  BANKS AND GROUPS</text>
+<path d="M55 839h350" class="lead"/>
+<text x="425" y="825" class="section" text-anchor="start">PERFORMANCE</text>
+<path d="M425 839h350" class="lead"/>
+<text x="795" y="825" class="section" text-anchor="start">DISPLAY, LOOP &amp; OUTPUT</text>
+<path d="M795 839h350" class="lead"/>
+<circle cx="66" cy="865" r="11" class="disc"/>
+<text x="66" y="869" class="whiteNum" text-anchor="middle">1</text>
+<text x="89" y="870" class="keyhead" text-anchor="start">Bank knobs + mute keys</text>
+<text x="89" y="890" class="detail" text-anchor="start">Left A–D, right E–H, in order.</text>
+<text x="89" y="907" class="detail" text-anchor="start">Turn for level. Press to mute.</text>
+<circle cx="66" cy="933" r="11" class="disc"/>
+<text x="66" y="937" class="whiteNum" text-anchor="middle">2</text>
+<text x="89" y="938" class="keyhead" text-anchor="start">Gain, EQ, Filter and Pan</text>
+<text x="89" y="958" class="detail" text-anchor="start">All six knobs address one path strip.</text>
+<text x="89" y="975" class="detail" text-anchor="start">FX Assign selects the previous / next strip.</text>
+<circle cx="66" cy="1001" r="11" class="disc"/>
+<text x="66" y="1005" class="whiteNum" text-anchor="middle">3</text>
+<text x="89" y="1006" class="keyhead" text-anchor="start">Channel faders</text>
+<text x="89" y="1026" class="detail" text-anchor="start">Left is Group 1. Right is Group 2.</text>
+<text x="89" y="1043" class="detail" text-anchor="start">Pick up the saved level after recall.</text>
+<circle cx="66" cy="1069" r="11" class="disc"/>
+<text x="66" y="1073" class="whiteNum" text-anchor="middle">4</text>
+<text x="89" y="1074" class="keyhead" text-anchor="start">Crossfader</text>
+<text x="89" y="1094" class="detail" text-anchor="start">Blend Group 1 into Group 2.</text>
+<text x="89" y="1111" class="detail" text-anchor="start">The center is an equal-power mix.</text>
+<circle cx="66" cy="1137" r="11" class="disc"/>
+<text x="66" y="1141" class="whiteNum" text-anchor="middle">5</text>
+<text x="89" y="1142" class="keyhead" text-anchor="start">Group mute keys</text>
+<text x="89" y="1162" class="detail" text-anchor="start">Left Kill mutes G1. Right mutes G2.</text>
+<text x="89" y="1179" class="detail" text-anchor="start">Direct banks stay audible throughout.</text>
+<circle cx="436" cy="865" r="11" class="ring"/>
+<text x="436" y="869" class="blackNum" text-anchor="middle">6</text>
+<text x="459" y="870" class="keyhead" text-anchor="start">Seek encoder</text>
+<text x="459" y="890" class="detail" text-anchor="start">Turn to scrub. Press to rewind.</text>
+<text x="459" y="907" class="detail" text-anchor="start">With Shift, select strip or MIX/SENDS.</text>
+<circle cx="436" cy="933" r="11" class="ring"/>
+<text x="436" y="937" class="blackNum" text-anchor="middle">7</text>
+<text x="459" y="938" class="keyhead" text-anchor="start">Pitch encoder + Sync</text>
+<text x="459" y="958" class="detail" text-anchor="start">Turn to change path speed.</text>
+<text x="459" y="975" class="detail" text-anchor="start">Sync rewinds G1 (left) or G2 (right).</text>
+<circle cx="436" cy="1001" r="11" class="ring"/>
+<text x="436" y="1005" class="blackNum" text-anchor="middle">8</text>
+<text x="459" y="1006" class="keyhead" text-anchor="start">Four hotcue keys per side</text>
+<text x="459" y="1026" class="detail" text-anchor="start">Launch clips 1–4 in that side’s bank.</text>
+<text x="459" y="1043" class="detail" text-anchor="start">The playing clip’s key lights up.</text>
+<circle cx="436" cy="1069" r="11" class="ring"/>
+<text x="436" y="1073" class="blackNum" text-anchor="middle">9</text>
+<text x="459" y="1074" class="keyhead" text-anchor="start">Play and Cue keys</text>
+<text x="459" y="1094" class="detail" text-anchor="start">− / + selects a path. Play toggles it.</text>
+<text x="459" y="1111" class="detail" text-anchor="start">Cue returns it to the beginning.</text>
+<circle cx="436" cy="1137" r="11" class="ring"/>
+<text x="436" y="1141" class="blackNum" text-anchor="middle">10</text>
+<text x="459" y="1142" class="keyhead" text-anchor="start">Browser + Load</text>
+<text x="459" y="1162" class="detail" text-anchor="start">Browse scenes, then press either Load</text>
+<text x="459" y="1179" class="detail" text-anchor="start">to recall the highlighted scene.</text>
+<circle cx="806" cy="865" r="11" class="ring"/>
+<text x="806" y="869" class="blackNum" text-anchor="middle">11</text>
+<text x="829" y="870" class="keyhead" text-anchor="start">Two-digit displays</text>
+<text x="829" y="890" class="detail" text-anchor="start">Playhead, temporary strip or loop size.</text>
+<text x="829" y="907" class="detail" text-anchor="start">Match the Shift scale for banks 01–08.</text>
+<circle cx="806" cy="933" r="11" class="ring"/>
+<text x="806" y="937" class="blackNum" text-anchor="middle">12</text>
+<text x="829" y="938" class="keyhead" text-anchor="start">Eight-segment bars</text>
+<text x="829" y="958" class="detail" text-anchor="start">Show the two SLAB group fader levels</text>
+<text x="829" y="975" class="detail" text-anchor="start">and update when a scene is recalled.</text>
+<circle cx="806" cy="1001" r="11" class="ring"/>
+<text x="806" y="1005" class="blackNum" text-anchor="middle">13</text>
+<text x="829" y="1006" class="keyhead" text-anchor="start">Group loop · Size, In and Out</text>
+<text x="829" y="1026" class="detail" text-anchor="start">In marks. Out loops. Out again exits.</text>
+<text x="829" y="1043" class="detail" text-anchor="start">Size turns halve/double. Press restarts.</text>
+<circle cx="806" cy="1069" r="11" class="disc"/>
+<text x="806" y="1073" class="whiteNum" text-anchor="middle">14</text>
+<text x="829" y="1074" class="keyhead" text-anchor="start">Main output</text>
+<text x="829" y="1094" class="detail" text-anchor="start">Main sets the stereo output level.</text>
+<text x="829" y="1111" class="detail" text-anchor="start">Mix and Monitor are unassigned.</text>
+<circle cx="806" cy="1137" r="11" class="ring"/>
+<text x="806" y="1141" class="blackNum" text-anchor="middle">15</text>
+<text x="829" y="1142" class="keyhead" text-anchor="start">Shift</text>
+<text x="829" y="1162" class="detail" text-anchor="start">− / + browses G1 (left) or G2 (right).</text>
+<text x="829" y="1179" class="detail" text-anchor="start">Release to see bank briefly, then path.</text>
+<path d="M55 1206H1145" class="lead"/>
+<text x="55" y="1232" class="section" text-anchor="start">02   SELECTED PATH STRIP</text>
+<text x="55" y="1260" class="micro" text-anchor="start">CONTROL</text>
+<text x="290" y="1260" class="micro" text-anchor="start">MIX</text>
+<text x="724" y="1260" class="micro" text-anchor="start">SENDS</text>
+<text x="55" y="1285" class="detail" text-anchor="start">Gain / High</text>
+<text x="290" y="1285" class="detail" text-anchor="start">Level / High EQ gain</text>
+<text x="724" y="1285" class="detail" text-anchor="start">Level / Delay send</text>
+<text x="55" y="1310" class="detail" text-anchor="start">Mid / Low</text>
+<text x="290" y="1310" class="detail" text-anchor="start">Mid EQ gain / Low EQ gain</text>
+<text x="724" y="1310" class="detail" text-anchor="start">Reverb send / Ensemble send</text>
+<text x="55" y="1335" class="detail" text-anchor="start">Filter / Pan</text>
+<text x="290" y="1335" class="detail" text-anchor="start">Mid EQ frequency / Pan</text>
+<text x="724" y="1335" class="detail" text-anchor="start">Duck Key / Pan</text>
+<path d="M55 1357H1145" class="thin"/>
+<text x="55" y="1385" class="keyhead">FX Assign · left / right</text>
+<text x="55" y="1407" class="detail">Previous / next strip, wrapping 1–6.</text>
+<text x="55" y="1426" class="detail">LCD briefly shows the selected strip.</text>
+<text x="425" y="1385" class="keyhead">Filter On/Off · M/S</text>
+<text x="425" y="1407" class="detail">Switch these six knobs between MIX and SENDS.</text>
+<text x="425" y="1426" class="detail">The Filter lamp lights in SENDS.</text>
+<text x="795" y="1385" class="keyhead">CUP · strip mute</text>
+<text x="795" y="1407" class="detail">Mute the strip. Its playhead keeps running.</text>
+<text x="795" y="1426" class="detail">Read MUTE on Thor or M on the mixer.</text>
+<path d="M55 1447H1145" class="thin"/>
+<text x="55" y="1471" class="foot">Solid numbers = mixer and output controls. Outlined numbers = performance and display feedback.</text>
+<text x="55" y="1491" class="foot">TIME · SPECTR · SYNTH  /  Six path strips per audio bank</text>
+</svg>

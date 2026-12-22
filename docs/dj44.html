@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Faderfox DJ44 control map · s3g SLAB manual</title>
+    <link rel="icon" type="image/svg+xml" href="assets/nout-icon.svg">
+    <link rel="stylesheet" href="assets/manual.css?v=5">
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="index.html">s3g SLAB <span>MANUAL</span></a>
+      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="lanes.html">Lanes &amp; groups</a><a href="sound.html">Sound</a><a href="engines.html">Engines</a><a href="mixer.html">Mix &amp; FX</a><a href="midi.html" class="current-section" aria-current="location">MIDI</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
+    </header>
+    <div class="page-shell">
+      <main class="content" id="content">
+        <p class="eyebrow"><a href="midi.html#dj44">MIDI and controllers</a></p>
+        <h1>Faderfox DJ44 control map</h1>
+        <p class="lead">Use the eight top knobs to balance banks A–H and the two deck faders to mix Group 1 against Group 2. Each deck also has two independent selections. You can add delay to path 5 while Play, Cue and Seek still control path 2.</p>
+        <h2 id="connect">Connect and check the faders</h2>
+        <ol>
+          <li>Connect the DJ44 to Thor over USB. Open <strong>SETUP → MIDI I/O</strong>, tap <strong>DJ44</strong> and select its port. The button reads <strong>DJ44 · Connected</strong> when the feedback port is ready. The separate OUT selector is for sending MIDI to another instrument.</li>
+          <li>On the DJ44 use <strong>Setup 4</strong>, decks <strong>A/B</strong>, FX slots <strong>1/2</strong> and hotcues <strong>1–4</strong>. Set the keys to momentary CC, the encoders to relative, and EQ and Filter to their standard modes.</li>
+          <li>In SLAB open <strong>BANK → MIX ALL → GROUPS</strong>. Choose <strong>SPLIT 4+4</strong> to assign A–D to Group 1 and E–H to Group 2, then turn <strong>XFADE ON</strong>. Play a path in each group and sweep the horizontal fader. You should hear one group give way to the other.</li>
+        </ol>
+        <p>If a fader seems inactive, open <strong>SETUP → MIDI I/O</strong> and move it. The horizontal fader should report <strong>CC 92</strong> on channel 1 or 2. A message such as <strong>Pick up at 50%</strong> means the saved mix stays in place until you move the physical control through that position. Pickup also applies after a scene recall or a change of target.</p>
+        <h2 id="map">Panel drawing</h2>
+        <figure>
+          <a class="figure-link" data-lightbox href="assets/diagrams/dj44-control-map.svg"><img src="assets/diagrams/dj44-control-map.svg" width="1200" height="1508" alt="Faderfox DJ44 with fifteen numbered callouts. The eight bank controls run across the top, each deck has its own path strip, and the group crossfader spans both decks."></a>
+          <figcaption>Solid numbers mark mixer and output controls. Outlined numbers mark performance controls and displays. The key below the panel identifies all fifteen. <a href="assets/diagrams/dj44-control-map.svg">Open the full-size drawing</a>.</figcaption>
+        </figure>
+        <h2 id="mix">Mix banks and groups</h2>
+        <p>TIME, SPECTR and SYNTH banks can share either mix group. A bank assigned to <strong>Direct</strong> stays audible across the crossfade and keeps its own level and mute. The group faders control the relative mix you set with the eight bank knobs. <a href="mixer.html#bank-mix">Bank Mix and crossfader</a>.</p>
+        <table data-cols="2" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col">Map · DJ44 control</th><th scope="col">SLAB action</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>1 · Upper FX knobs and keys</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Turn a knob for bank level. Press the key beneath it to mute or unmute that bank. From left to right the assignments are always A–H. A lit key means muted.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>2 · Gain, EQ, Filter, Pan</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Adjust the selected path strip in the deck’s bank. Each deck remembers its own MIX or SENDS layer.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>3 · Vertical faders</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Set Group 1 level on the left and Group 2 level on the right.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>4 · Crossfader</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Fade from Group 1 on the left to Group 2 on the right, with an equal-power blend between them. With Xfade off, the fader sets the position for the next time you enable it.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>5 · Kill</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Mute or unmute that deck’s group. Its Kill lamp follows the mute. Direct banks continue playing.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>14 · Main</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Adjust the final stereo level shown under SETUP → OUTPUT. The adjacent Mix and Monitor knobs have no SLAB assignment.</td></tr>
+          </tbody>
+        </table>
+        <h2 id="strips">Choose a bank, a strip and a playhead</h2>
+        <p>Each audio bank has six paths. The <strong>strip</strong> selects which path you hear change when you turn the mixer knobs. The <strong>playhead</strong> selects which path starts, pauses or rewinds. For example, <strong>L A:P5 SENDS · P2</strong> on Thor means the left deck edits sends for path 5 in bank A and plays path 2. The right deck has its own readout. In a MIDI CC bank you can control path transport, but there is no audio strip.</p>
+        <table data-cols="2" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col">Deck control</th><th scope="col">Selection</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Deck control</span>Shift + − / +</th><td role="cell"><span class="cell-label" aria-hidden="true">Selection</span>Browse banks assigned to the deck’s group in alphabetical order. With all banks Direct, left browses A–D and right browses E–H. Once banks have group assignments, a deck with an empty group stays on its current bank.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Deck control</span>Shift + hotcue 1–4</th><td role="cell"><span class="cell-label" aria-hidden="true">Selection</span>Jump directly to A–D on the left or E–H on the right, including Direct banks. Selecting a bank leaves its group assignment intact.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Deck control</span>FX Assign arrows</th><td role="cell"><span class="cell-label" aria-hidden="true">Selection</span>Choose the previous or next strip, wrapping between 1 and 6. Shift + turn Seek does the same. The display briefly shows the strip number.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Deck control</span>Filter On/Off</th><td role="cell"><span class="cell-label" aria-hidden="true">Selection</span>Switch the strip knobs between MIX and SENDS. Its lamp lights in SENDS. Shift + press Seek also switches layers.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Deck control</span>CUP</th><td role="cell"><span class="cell-label" aria-hidden="true">Selection</span>Mute or unmute the selected strip. Thor shows MUTE and the path keeps running.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Deck control</span>− / +</th><td role="cell"><span class="cell-label" aria-hidden="true">Selection</span>Select the previous or next playhead, wrapping between P1 and P6. Thor marks the transport target L or R on its playhead tile. Each deck remembers its playhead and strip per bank during the session.</td></tr>
+          </tbody>
+        </table>
+        <table data-cols="3" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col">Strip knob</th><th scope="col">MIX</th><th scope="col">SENDS</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Strip knob</span>Gain</th><td role="cell"><span class="cell-label" aria-hidden="true">MIX</span>Path level</td><td role="cell"><span class="cell-label" aria-hidden="true">SENDS</span>Path level</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Strip knob</span>High</th><td role="cell"><span class="cell-label" aria-hidden="true">MIX</span>High EQ gain</td><td role="cell"><span class="cell-label" aria-hidden="true">SENDS</span>Delay send</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Strip knob</span>Mid</th><td role="cell"><span class="cell-label" aria-hidden="true">MIX</span>Mid EQ gain</td><td role="cell"><span class="cell-label" aria-hidden="true">SENDS</span>Reverb send</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Strip knob</span>Low</th><td role="cell"><span class="cell-label" aria-hidden="true">MIX</span>Low EQ gain</td><td role="cell"><span class="cell-label" aria-hidden="true">SENDS</span>Ensemble send</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Strip knob</span>Filter</th><td role="cell"><span class="cell-label" aria-hidden="true">MIX</span>Mid EQ frequency</td><td role="cell"><span class="cell-label" aria-hidden="true">SENDS</span>Duck Key weight</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Strip knob</span>Pan</th><td role="cell"><span class="cell-label" aria-hidden="true">MIX</span>Path pan</td><td role="cell"><span class="cell-label" aria-hidden="true">SENDS</span>Path pan</td></tr>
+          </tbody>
+        </table>
+        <p>The same strip mapping works in TIME, SPECTR and SYNTH. Delay and Reverb have shared returns. Ensemble returns to the path’s own bank. Duck Key sets how strongly this path drives the duck detector. <a href="mixer.html#returns">Sends and returns</a> · <a href="mixer.html#duck">Priority Duck</a>.</p>
+        <h2 id="follow">Follow the controller on Thor</h2>
+        <p>Turn on <strong>SETUP → MIDI I/O → DJ44 → Follow on Thor</strong> to see the control you touch. The upper screen opens MIX for Gain, Pan or CUP, EQ for the four tone knobs on MIX, and SENDS for those knobs on SENDS. Turning a top bank knob opens the Banks mixer. Moving a group fader or the crossfader opens Groups. Your lower-screen page stays in place.</p>
+        <p>Follow starts off. Even with Follow off, switching banks on the DJ44 updates an already open MIX, EQ or SENDS page to that bank. While you touch a screen or have a dialog open, Thor keeps your view.</p>
+        <h2 id="performance">Play paths, clips and scenes</h2>
+        <table data-cols="2" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col">Map · DJ44 control</th><th scope="col">SLAB action</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>6 · Seek</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Turn to scrub the selected playhead. Press to rewind that path.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>7 · Pitch / Sync</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Turn Pitch to change the selected path’s speed. Press Sync to rewind every assigned bank in the deck’s group together. Paused paths stay paused. An active group loop restarts at its In marks.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>8 · Hotcues 1–4</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Press to launch or restart a populated Control Clip in the deck’s bank. One clip plays per bank. An empty slot leaves playback alone, and an active take in that bank is protected.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>9 · Play / Cue</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Play toggles the selected path between playing and paused. Cue returns it to the beginning.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · DJ44 control</span>10 · Browser / Load</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Turn Browser to highlight a saved scene. Press either Load key to recall it for all eight banks.</td></tr>
+          </tbody>
+        </table>
+        <p><a href="capture.html#control-clips">Record and play Control Clips</a> · <a href="capture.html#projects">Save and recall scenes</a>.</p>
+        <h2 id="loops">Loop a group</h2>
+        <p><strong>13 · In / Out / Size.</strong> Start the paths you want to loop, then press <strong>In</strong> on their group’s deck. SLAB marks the current position of every playing path assigned to that group, across its banks. Press <strong>Out</strong> to start repeating the passage immediately. Paths keep their relative timing. Paused paths stay paused, and paths started later can play alongside the loop.</p>
+        <p>Press <strong>Out</strong> again to exit and continue from the current position. Press the <strong>Size</strong> encoder to restart from In. Turn it left to halve the interval or right to lengthen it. The display shows <strong>00</strong> for full length, <strong>01</strong> for half, <strong>02</strong> for a quarter and <strong>03</strong> for an eighth. Turn right to 00 to restore the original interval.</p>
+        <p>The left deck always loops Group 1 and the right loops Group 2, even after you change the bank selected for editing. You can use the same In, Out and Size controls on Thor. If you unplug the DJ44, a loop marked with In on Thor survives. A loop marked with In on the DJ44 clears. <a href="lanes.html#group-loops">Group loops in Rings</a>.</p>
+        <h2 id="feedback">Read the displays and LEDs</h2>
+        <table data-cols="2" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col">Map · Indicator</th><th scope="col">What it shows</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · Indicator</span>11 · Deck displays</th><td role="cell"><span class="cell-label" aria-hidden="true">What it shows</span>Normally 01–06 for the selected playhead. Choosing a strip briefly shows its number. Closing, restarting or resizing a loop briefly shows its size. The usual display returns after 1.5 seconds.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · Indicator</span>12 · LED bars</th><td role="cell"><span class="cell-label" aria-hidden="true">What it shows</span>Left and right show the two saved group fader positions, including when a group is muted. On the DJ44, bar mode 6 lights every segment up to the level. Mode 7 lights a single segment.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · Indicator</span>15 · Shift + displays</th><td role="cell"><span class="cell-label" aria-hidden="true">What it shows</span>Hold Shift to read the selected banks as 01–08 for A–H. After a bank change, release Shift to see the bank briefly before the playhead returns.</td></tr>
+            <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Map · Indicator</span>Button lamps</th><td role="cell"><span class="cell-label" aria-hidden="true">What it shows</span>The upper FX keys show bank mutes, Kill shows group mute, Filter lights in SENDS, and Play follows the selected path. A lit hotcue marks the playing Control Clip. The loop lamp follows the active group loop.</td></tr>
+          </tbody>
+        </table>
+        <h3>Check the return connection</h3>
+        <p>On Thor choose <strong>SETUP → MIDI I/O → DJ44 → LCD scale → Test displays + bars</strong>. For ten seconds the left and right LCDs should read <strong>02 / 06</strong>, with the left bar at about one-quarter and the right at three-quarters. Hold Shift to see <strong>03 / 08</strong> and swap the bar heights. The test leaves the mix levels in place. <strong>DJ44 · Input only</strong> means Thor receives the controls and is still waiting for the feedback connection.</p>
+        <p>If Shift shows <strong>96</strong> or <strong>64</strong> instead of a bank number, hold <strong>Browser + Tree</strong> on the DJ44 to enter System mode. Hold Shift and turn the right <strong>Size</strong> encoder to <strong>09</strong>. Release Shift and hold Browser + Tree again to exit. On Thor select <strong>DJ44 → LCD scale → Banks (Shift) → 9 · Direct</strong>. Playheads and Banks have independent settings, each of which can use <strong>1 · Percent</strong> or <strong>9 · Direct</strong> to match the controller.</p>
+        <p>The DJ44’s deck, FX-slot and hotcue-bank selectors operate on the hardware. Keep decks A/B, FX 1/2 and hotcues 1–4 selected for this map. Pitch press, Tree, Browser press and the headphone monitor keys have no dedicated SLAB action. <a href="https://www.faderfox.de/PDF/short%20description%20DJ44%20sytem%20V0100.pdf">Faderfox system settings</a> · <a href="https://faderfox.de/dj44.html">DJ44 manual and downloads</a>.</p>
+        <nav class="page-nav" aria-label="Chapter navigation"><a class="page-nav-link" href="midi.html"><span>Previous</span>MIDI</a><a class="page-nav-link next" href="capture.html"><span>Next</span>Capture</a></nav>
+      </main>
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <a href="#connect">Connect and check the faders</a>
+        <a href="#map">Panel drawing</a>
+        <a href="#mix">Mix banks and groups</a>
+        <a href="#strips">Choose a bank, a strip and a playhead</a>
+        <a href="#follow">Follow the controller on Thor</a>
+        <a href="#performance">Play paths, clips and scenes</a>
+        <a href="#loops">Loop a group</a>
+        <a href="#feedback">Read the displays and LEDs</a>
+      </aside>
+    </div>
+    <footer class="manual-footer"><a href="index.html">s3g SLAB manual</a> · <a href="https://github.com/s3g/s3g-slab/releases">APK releases</a></footer>
+    <dialog class="media-lightbox" aria-label="Enlarged figure">
+      <form method="dialog"><button type="submit" autofocus>Close image</button></form>
+      <img alt="">
+    </dialog>
+    <script src="assets/lightbox.js"></script>
+  </body>
+</html>
