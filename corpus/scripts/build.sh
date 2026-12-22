@@ -42,7 +42,7 @@ trap 'rm -r -- "$stage"' EXIT
 mkdir -p "$stage"/{classes,dex,generated,lib/arm64-v8a}
 cp -R "$app_dir/assets" "$stage/assets"
 "$app_dir/scripts/build-synth-atlas.sh" "$stage/assets/synth"
-cp "$app_dir/LICENSE" "$stage/assets/licenses/NOUT-BSD-3-Clause.txt"
+cp "$app_dir/../LICENSE" "$stage/assets/licenses/NOUT-BSD-3-Clause.txt"
 cp "$app_dir/third_party/eigen/COPYING.MPL2" "$stage/assets/licenses/"
 if [[ -f "$ndk/NOTICE.toolchain" ]]; then
     cp "$ndk/NOTICE.toolchain" "$stage/assets/licenses/Android-NDK-NOTICE.toolchain.txt"

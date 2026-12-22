@@ -4,3 +4,9 @@
 *.keystore
 .DS_Store
 __pycache__/
+
+/.notes/
+*.p12
+*.pfx
+*.apk
+*.idsig
