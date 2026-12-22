@@ -43,7 +43,7 @@
         </figure>
         <h2 id="transfer">Move files over USB or Wi-Fi</h2>
         <p>For Wi-Fi, choose <strong>Setup → Files → Wi-Fi share</strong>. Open the displayed address on the same Wi-Fi network and enter the pairing code.</p>
-        <p>For USB, link the app folder under <strong>Setup → Files → App folder</strong> and select <strong>USB Finder</strong>. Connect the THOR by USB, enable USB debugging and approve your Mac. With Android SDK Platform-Tools installed, double-click <code>scripts/Mount SLAB.command</code> from the SLAB repository. Finder opens <code>~/Volumes/s3g SLAB</code>. Copy files and folders there, then eject the volume before stopping the share.</p>
+        <p>For USB, link the app folder under <strong>Setup → Files → App folder</strong> and select <strong>USB Finder</strong>. Connect the THOR by USB, enable USB debugging and approve your Mac. On your Mac, install Android SDK Platform-Tools and download <a href="https://github.com/s3g/s3g-slab/releases/latest/download/Mount-SLAB.command">Mount-SLAB.command</a>. If you saved it in Downloads, run <code>bash "$HOME/Downloads/Mount-SLAB.command"</code> in Terminal. Finder opens <code>~/Volumes/s3g SLAB</code>. Copy files and folders there, then eject the volume before stopping the share.</p>
         <figure class="capture-figure">
           <a class="figure-link" data-lightbox href="assets/files.webp"><img src="assets/files.webp" width="1240" height="1080" alt="Lower Files panel with Load Project, Save Project, App Folder, Wi-Fi Share and USB Finder." loading="lazy"></a>
           <figcaption>Link the app folder before opening a file share.</figcaption>

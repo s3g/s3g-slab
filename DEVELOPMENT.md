@@ -20,6 +20,13 @@ Install the printed APK with `adb install --no-streaming -r path/to/nout.apk`.
 
 Run `./scripts/build.sh thor-release` to create `build/s3g-slab-0.15.0.apk`. Set `SLAB_RELEASE_KEYSTORE` to the existing Thor signing key and supply `SLAB_RELEASE_KEY_PASSWORD` through the environment. The historical alias is `androiddebugkey`. Use `SLAB_RELEASE_KEY_ALIAS` if the keystore uses another alias for the same key. Existing NOUT Corpus and SLAB Thor installations share a package and signing certificate. The release script checks that certificate and APK alignment before exporting the file.
 
+Publish the signed APK with both USB helpers and a single `SHA256SUMS.txt` covering all three downloads. Keep the release filenames consistent so the manual links work on each release.
+
+| Release asset | Source | Run on |
+| --- | --- | --- |
+| `SLAB-USB-MIDI.sh` | [USB MIDI script](docs/downloads/SLAB-USB-MIDI.sh) | Thor, using its built-in script picker |
+| `Mount-SLAB.command` | [Finder mounting script](scripts/Mount%20SLAB.command) | Mac, with Android SDK Platform-Tools installed |
+
 ## Checks
 
 Run `./corpus/scripts/test-material.sh` to exercise sample analysis and
