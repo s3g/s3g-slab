@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Play the field · s3g SLAB manual</title>
     <link rel="icon" type="image/svg+xml" href="assets/nout-icon.svg">
-    <link rel="stylesheet" href="assets/manual.css?v=4">
+    <link rel="stylesheet" href="assets/manual.css?v=5">
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
     <header class="site-header">
       <a class="brand" href="index.html">s3g SLAB <span>MANUAL</span></a>
-      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html" aria-current="page">Playing</a><a href="sound.html">Sound</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
+      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html" aria-current="page">Playing</a><a href="lanes.html">Lanes &amp; groups</a><a href="sound.html">Sound</a><a href="engines.html">Engines</a><a href="mixer.html">Mix &amp; FX</a><a href="midi.html">MIDI</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
     </header>
     <div class="page-shell">
       <main class="content" id="content">
@@ -19,16 +19,16 @@
         <h1>Play the field</h1>
         <p class="lead">Draw a path through cells to play fragments. Try the same path with a different engine to hear how it reads the same material.</p>
         <p>Set the SYNTH bank’s root, scale, and octave range under <strong>SOUND → PITCH</strong>. Under <strong>MOVE CELLS</strong>, select a plate and press <strong>MAKE REST</strong> to leave a gap in a drawn phrase. The home tiling identifies the sound bank. TIME has irregular Voronoi plates, SPECTR starts on a hexagonal lattice, and SYNTH starts on a diamond lattice. Edge plates are clipped to the screen. Drift, plate size and manual positioning can bend the boundaries. Drawing and KEYS follow the visible boundaries in all three modes. A saved path keeps its coordinates, so a SPECTR path saved with the earlier tiling can cross different plates.</p>
-        <figure><img src="assets/bank-tilings.svg" width="900" height="208" alt="The same 32-cell field shown as irregular plates, staggered hexagons and diamonds."><figcaption>Home layouts before drift or manual cell edits.</figcaption></figure>
-        <h2 id="rings">Field, Rings and Space</h2>
+<h2 id="fields">Read the three playing fields</h2>
+        <p>Each lit plate marks a current contact. Follow one color to see where its path is sounding. Dark gray plates are rests. Tap a photograph to inspect a field at full size. <a href="assets/bank-tilings.svg">Compare the three grids before Drift</a>.</p><div class="field-gallery">
+        <figure class=""><a class="figure-link" data-lightbox href="assets/time-field.webp"><img src="assets/time-field.webp" width="1884" height="1044" alt="Six different path colors on irregular TIME plates." loading="lazy" decoding="async"></a><figcaption><strong>TIME</strong> · A path picks up successive fragments as it crosses the irregular plates.</figcaption></figure>
+        <figure class=""><a class="figure-link" data-lightbox href="assets/spectral-field.webp"><img src="assets/spectral-field.webp" width="1884" height="1044" alt="Six active contacts on the staggered hexagons of a SPECTR bank." loading="lazy" decoding="async"></a><figcaption><strong>SPECTR</strong> · A crossing changes the material supplying the spectral grains.</figcaption></figure>
+        <figure class=""><a class="figure-link" data-lightbox href="assets/synth-field.webp"><img src="assets/synth-field.webp" width="1884" height="1044" alt="Six colored playheads distributed across the SYNTH diamond lattice." loading="lazy" decoding="async"></a><figcaption><strong>SYNTH</strong> · The diamonds are pitches. Move to a neighboring diamond to hear the interval set by the scale.</figcaption></figure></div>
+                <h2 id="rings">Field, Rings and Space</h2>
         <p>In <strong>FIELD</strong>, each cell represents a fragment or a rest. In <strong>RINGS</strong>, scrub a path around its loop. In <strong>SPACE → TERRAIN</strong>, inspect the selected material sort. Use <strong>PRESSURE</strong> to see the contact your gestures recorded.</p>
         <h2 id="input">Draw paths or play keys</h2>
         <p>On a <strong>TIME</strong>, <strong>SPECTR</strong> or <strong>SYNTH</strong> bank, open <strong>SOUND</strong>. The rightmost button on the input row shows the current input mode. Tap it to switch between <strong>DRAW</strong> and <strong>KEYS</strong>.</p>
         <p>In <strong>DRAW</strong>, slide across the upper Field to play the fragments along your path. Each touch lights a black plate in its path color, brightest under the finger and fading to black at its edges. Looped gestures light the plates as they travel. Open a path or group for editing to see its trace. In <strong>KEYS</strong>, the cell where each finger lands sets its fragment until you lift. Tap for short strikes or hold several cells together. Up to six touches can play through the bank’s six path sounds. Rest cells are silent.</p>
-        <figure>
-          <a class="figure-link" data-lightbox href="assets/field-contacts.png"><img src="assets/field-contacts.png" width="960" height="540" alt="Three contact lights on different plates taper to black at their boundaries." loading="lazy"></a>
-          <figcaption>Three simultaneous touches light separate plates in the Field. Each plate shows its path color.</figcaption>
-        </figure>
         <p>To record keys, select <strong>NOTES</strong> in the footer and turn on <strong>CAPTURE</strong>. Play the cells, then tap <strong>CAPTURE</strong> again to loop the phrase. SLAB records the cell, strike and release time for each touch on the available empty paths. You can switch back to DRAW and keep the recorded phrase playing.</p>
         <h2 id="motion">Loop a gesture</h2>
         <ol>
@@ -79,10 +79,11 @@
         <p>Speed and Edge follow live and replayed DRAW gestures. Discrete KEYS and grid-triggered notes can use Dwell. Audition in the sound editor plays the base sound. Use the field or a running path to hear the mapping. A Control Clip can move the base value or the mapping itself. If its automation briefly assigns the same source or destination twice, the lower row shows <strong>IN USE</strong> and resumes when the choice is free. A drawing adds its movement during playback, so changing the mapping also changes how an existing path sounds.</p>
         <p>Try <strong>Grains → Edge → Density</strong> on a path that grazes several plates. For LF Synth, try <strong>Speed → Membrane Drive</strong>, <strong>Edge → Coupling</strong> and <strong>Dwell → Low Focus</strong>. Start with low Membrane Drive, draw quickly toward a boundary, then hold there to hear each gesture take over. In Stack, try <strong>Dwell → Supply Sag</strong> and hold a plate. Source and grain settings take effect as the engine launches its next fragment, while live effects such as sag act on the sounding audio.</p>
         <h2 id="automation">Shape the movement</h2>
-        <p>Use the path editors to change its playback and automate its position, scale, or angle. To capture moves on the sound controls, open <a href="capture.html#control-clips">Control Clip</a>.</p>
-        <nav class="page-nav" aria-label="Chapter navigation"><a class="page-nav-link" href="interface.html"><span>Previous</span>Interface</a><a class="page-nav-link next" href="sound.html"><span>Next</span>Sound</a></nav>
+        <p>Open <a href="lanes.html">Lanes &amp; groups</a> to change a loop’s speed and direction, record Scale / Rotate and XY movements, or scrub the phase of one path against another. To capture moves on the sound controls, open <a href="capture.html#control-clips">Control Clip</a>.</p>
+        <nav class="page-nav" aria-label="Chapter navigation"><a class="page-nav-link" href="interface.html"><span>Previous</span>Interface</a><a class="page-nav-link next" href="lanes.html"><span>Next</span>Lanes &amp; groups</a></nav>
       </main>
-      <aside class="toc" aria-label="On this page"><div class="toc-section"><h2>On this page</h2><a href="#rings">Field, Rings and Space</a><a href="#input">Draw paths or play keys</a><a href="#motion">Loop a gesture</a><a href="#drift">Play the moving plates</a><a href="#sieve">Play through the sieve</a><a href="#articulation">Path articulation</a><a href="#automation">Shape the movement</a></div></aside>
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2><a href="#fields">Read the three playing fields</a><a href="#rings">Field, Rings and Space</a><a href="#input">Draw paths or play keys</a><a href="#motion">Loop a gesture</a><a href="#drift">Play the moving plates</a><a href="#sieve">Play through the sieve</a><a href="#sieve-layout">Configure the openings</a><a href="#articulation">Let a path play engine controls</a><a href="#automation">Shape the movement</a></aside>
     </div>
     <footer class="manual-footer"><a href="index.html">s3g SLAB manual</a> · <a href="https://github.com/s3g/s3g-slab/releases">APK releases</a></footer>
     <dialog class="media-lightbox" aria-label="Enlarged figure">

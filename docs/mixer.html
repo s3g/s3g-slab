@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mix, sends and effects · s3g SLAB manual</title>
+    <link rel="icon" type="image/svg+xml" href="assets/nout-icon.svg">
+    <link rel="stylesheet" href="assets/manual.css?v=5">
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="index.html">s3g SLAB <span>MANUAL</span></a>
+      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="lanes.html">Lanes &amp; groups</a><a href="sound.html">Sound</a><a href="engines.html">Engines</a><a href="mixer.html" aria-current="page">Mix &amp; FX</a><a href="midi.html">MIDI</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
+    </header>
+    <div class="page-shell">
+      <main class="content" id="content">
+<p class="eyebrow">Mix, sends and effects</p>
+        <h1>Mix, sends and effects</h1>
+        <p class="lead">Mix the six paths inside a bank, then use Bank Mix to balance all eight banks or crossfade two groups during a performance.</p>
+<h2 id="strips">Mix a path before mixing the bank</h2>
+        <p>Open the current instrument’s <strong>MIX</strong> tab. Find the strip for the path you hear. Pull its level down, or use Mute or Solo to identify it in a dense field. Change Pan to place that path in stereo. In <strong>EQ</strong>, shape the same path, then open <strong>SENDS</strong> to feed it into an effect. L1 and R1 step between strips while you work.</p>
+        <table data-cols="2" role="table" class="">
+        <thead role="rowgroup"><tr role="row"><th scope="col">Control</th><th scope="col">What changes</th></tr></thead>
+        <tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>Path Level / Pan</th><td role="cell"><span class="cell-label" aria-hidden="true">What changes</span>Balance one of the six paths inside its bank and place it in stereo.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>Path sends</th><td role="cell"><span class="cell-label" aria-hidden="true">What changes</span>Feed that path to Ensemble, Delay or Reverb. Duck Key sets how strongly it drives the duck detector.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>Bank Level</th><td role="cell"><span class="cell-label" aria-hidden="true">What changes</span>Move the whole bank while preserving the balance of its six paths.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>Group Level / Crossfade</th><td role="cell"><span class="cell-label" aria-hidden="true">What changes</span>Balance several assigned banks together or fade between two sets. Direct banks stay outside the crossfade.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>Main</th><td role="cell"><span class="cell-label" aria-hidden="true">What changes</span>Adjust the summed output after mixing. Access it through Setup → Output or FX → Output.</td></tr>
+</tbody></table>
+        <h2 id="returns">Set a send and its return</h2>
+        <p>Solo a playing path and open <strong>SENDS</strong>. Bring its <strong>DELAY</strong> send up from zero until you can hear a repeat. Lower the send while the path keeps playing. The existing repeats decay, and new hits go to the dry mix. Add <strong>REVERB</strong> to a second path to give it its own send level. Both effects have shared stereo returns.</p>
+        <p><strong>Ensemble</strong> has its own return inside each audio bank. Raise the send on just one path, then set Rate, Depth and Width in the bank’s Ensemble editor. Return adjusts the level of the processed sound. For saturation across the bank, open its <strong>Drive</strong> editor, choose a Circuit, bring up Gain and use Blend and Trim to balance the result against the clean bank.</p>
+        <h2 id="bank-mix">Bank mix and crossfader</h2>
+        <p>In <strong>BANK → MIX ALL → GROUPS</strong>, tap <strong>SPLIT 4+4</strong> to put A–D in Group 1 and E–H in Group 2. Tap any bank letter to cycle through Direct, 1 and 2. The two group faders scale their member banks together. Their individual fader positions stay where you set them on the Banks tab.</p>
+        <p>Turn <strong>XFADE ON</strong> and drag the wide crossfader left for Group 1 or right for Group 2. The center blends both groups at equal power. With Xfade off, both group faders work independently. A Direct bank plays through either setting. Paths and outgoing MIDI keep running, and shared delay and reverb can ring out after a fade. Saving the scene recalls the assignments, both group levels, the crossfader position and its on/off setting.</p>
+        <figure>
+          <a class="figure-link" data-lightbox href="assets/bank-groups.webp"><img src="assets/bank-groups.webp" width="1920" height="1080" alt="Bank Mix with A through D in Group 1, E through G in Group 2 and H set to Direct. Both group faders are at 100%." loading="lazy" decoding="async"></a>
+          <figcaption>Bank H stays audible across the fade. The handle shows the position between Group 1 on the left and Group 2 on the right.</figcaption>
+        </figure>
+        <p><strong>Mute</strong> silences all the banks in the selected group and keeps their individual levels and mutes. The scene stores both group mutes. <strong>Mix All</strong> reopens the last Banks or Groups tab.</p>
+        <h3 id="duck">Key one path from another</h3>
+        <p>Open the bank’s <strong>SENDS</strong> and turn up <strong>DUCK KEY</strong> on a path you want to stand out. In <strong>FX → DUCK</strong>, raise Depth and adjust Threshold so the other paths dip when the key plays. TIME, SPECTR and SYNTH all have this send. It can also be recorded in a control clip.</p>
+        <p>Set <strong>SCOPE</strong> to <strong>MIX</strong> to key across banks, or <strong>GROUP</strong> to keep the response within each bank group. Direct banks share their own detector in GROUP. ROUTE selects dry audio alone or dry audio plus sends. Delay and Reverb have shared stereo returns. Rotary and Tape follow the summed mix.</p>
+        <figure><img src="assets/slab-mix-flow.svg" width="900" height="244" alt="TIME, SPECTR and SYNTH paths feed their bank mix. Priority Duck follows the selected scope. Group faders and crossfade control Group 1 and 2, Direct passes at unity. Shared delay and reverb returns join the stereo mix before Rotary, Tape and Main."><figcaption>Group level, mute and crossfade apply to the bank contribution. Delay and reverb tails already in the shared returns can continue.</figcaption></figure>
+        <h2 id="stereo-effects">Rotary and Tape</h2>
+        <p>Open <strong>FX</strong> in a TIME, SPECTR or SYNTH bank and choose <strong>ROTARY</strong> or <strong>TAPE</strong> beside Output. Both are stereo inserts shared by all banks. The path mix and its Ensemble, Delay and Reverb returns pass through Rotary, then Tape, before the main level and recording output. Both start at 0% Mix. Changes are stored with the scene.</p>
+        <p><strong>Rotary</strong> splits the signal between a high horn and a slower low drum. Try raising Mix to 65% and moving Rate from 0.8 to 5 Hz. Ramp sets how long the rotors take to accelerate or brake. Depth sets their movement and pitch variation, Spread sets cabinet width, and Balance and Crossover set the contribution of the two rotors. Cross Pan works before Mix: Normal preserves stereo, Mono sums both channels and Swap exchanges them.</p>
+        <figure>
+          <a class="figure-link" data-lightbox href="assets/rotary.webp"><img src="assets/rotary.webp" width="1920" height="1080" alt="Rotary stereo effect editor on the upper display." loading="lazy"></a>
+          <figcaption>Rate sets the rotor speed. Ramp controls how long it takes to reach that speed.</figcaption>
+        </figure>
+        <p><strong>Tape</strong> ranges from 2″ open reel to ⅛″ cassette. Raise Mix to hear the effect. Rec Level drives the head, Age softens the top end, Mechanics adds wow and flutter, and Crinkle introduces occasional soft tape drag. Hiss is independently adjustable down to Off. For a steady, quiet tape color, leave Mechanics and Crinkle at zero and set Hiss to Off.</p>
+        <figure>
+          <a class="figure-link" data-lightbox href="assets/tape.webp"><img src="assets/tape.webp" width="1920" height="1080" alt="Tape stereo effect editor on the upper display." loading="lazy"></a>
+          <figcaption>The Tape editor puts Rec Level, Age and Mechanics above the transport and Brake Tape controls.</figcaption>
+        </figure>
+        <p>For a tape stop, raise Tape Mix, set Inertia between 50 ms and 4 s, then tap <strong>Brake Tape</strong> or press <strong>X</strong>. Tap <strong>Run Tape</strong> or press X again to accelerate. At 100% Mix the stopped tape falls silent. A lower Mix leaves the dry signal audible. Closing the editor or recalling a scene releases the brake.</p>
+        <p><a href="midi.html#dj-controller">Control a bank-group mix from hardware</a></p>
+<nav class="page-nav" aria-label="Chapter navigation"><a class="page-nav-link" href="engine-stack.html"><span>Previous</span>Stack</a><a class="page-nav-link next" href="midi.html"><span>Next</span>MIDI</a></nav>
+      </main>
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2><a href="#strips">Mix a path before mixing the bank</a><a href="#returns">Set a send and its return</a><a href="#bank-mix">Bank mix and crossfader</a><a href="#duck">Key one path from another</a><a href="#stereo-effects">Rotary and Tape</a></aside>
+    </div>
+    <footer class="manual-footer"><a href="index.html">s3g SLAB manual</a> · <a href="https://github.com/s3g/s3g-slab/releases">APK releases</a></footer>
+    <dialog class="media-lightbox" aria-label="Enlarged figure">
+      <form method="dialog"><button type="submit" autofocus>Close image</button></form>
+      <img alt="">
+    </dialog>
+    <script src="assets/lightbox.js"></script>
+  </body>
+</html>

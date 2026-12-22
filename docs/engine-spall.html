@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Spall · s3g SLAB manual</title>
+    <link rel="icon" type="image/svg+xml" href="assets/nout-icon.svg">
+    <link rel="stylesheet" href="assets/manual.css?v=5">
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="index.html">s3g SLAB <span>MANUAL</span></a>
+      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="lanes.html">Lanes &amp; groups</a><a href="sound.html">Sound</a><a href="engines.html" class="current-section">Engines</a><a href="mixer.html">Mix &amp; FX</a><a href="midi.html">MIDI</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
+    </header>
+    <div class="page-shell">
+      <main class="content" id="content">
+<p class="eyebrow">SPECTR engine</p>
+        <h1>Spall</h1>
+        <p class="lead">Translate changes in the spectrum into short bursts of grains.</p>
+<p><a href="engines.html">All engines</a> · <a href="engines.html#spectr">SPECTR engines</a></p>
+        <h2 id="play">Play Spall</h2>
+        <p>Choose a path in a <strong>SPECTR</strong> bank, open <strong>SOUND → BROWSE</strong> and load <strong>Spall</strong>. Try Fraying edge on a scraped or struck sound. Switch Polarity between rising and falling energy. Raise Splinters for a longer rattle, then increase Erosion so the end of the burst recedes.</p>
+        <figure class=""><a class="figure-link" data-lightbox href="assets/engine-spall.webp"><img src="assets/engine-spall.webp" width="1884" height="1044" alt="Spall editor on Thor, showing Change on path P1." loading="lazy" decoding="async"></a><figcaption>The Change page of Spall. Use the arrows beside the page name or L2 / R2 to turn the page.</figcaption></figure>
+        <h2 id="page-change">Change</h2>
+        <table data-cols="3" role="table" class="control-values">
+        <thead role="rowgroup"><tr role="row"><th scope="col">Control</th><th scope="col">Range or choices</th><th scope="col">What it controls</th></tr></thead>
+        <tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>LOOKBACK</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>5 ms to 500 ms</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Set how far back in the recording to compare spectral levels.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>POLARITY</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>Rise · Fall · Both</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Listen for rising energy, falling energy, or either change.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>CHANGE GATE</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>0 % to 95 %</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Set how large a relative change must be to produce a response.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>BANDWIDTH</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>10 % to 200 %</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Include neighboring frequency bands around the strongest change.</td></tr>
+</tbody></table>
+        <h2 id="page-burst">Burst</h2>
+        <table data-cols="3" role="table" class="control-values">
+        <thead role="rowgroup"><tr role="row"><th scope="col">Control</th><th scope="col">Range or choices</th><th scope="col">What it controls</th></tr></thead>
+        <tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>SPLINTERS</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>1 to 6</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Choose how many short grains follow each detected change.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>SPACING</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>5 ms to 90 ms</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Set the time between successive events in a figure.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>EROSION</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>0 % to 100 %</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Reduce the contribution of successive splinters in a burst.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>BODY</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>0 % to 100 %</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Let steady material sound alongside changes.</td></tr>
+</tbody></table>
+        <h2 id="page-grains">Grains</h2>
+        <table data-cols="3" role="table" class="control-values">
+        <thead role="rowgroup"><tr role="row"><th scope="col">Control</th><th scope="col">Range or choices</th><th scope="col">What it controls</th></tr></thead>
+        <tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>POSITION</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>0 % to 100 %</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Choose the starting point in the plate. Drawing sideways changes the source time. Keys and Audition advance while held.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>PITCH</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>-24 st to 24 st</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Transpose playback in semitones. Twelve semitones is one octave.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>DENSITY</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>1 Hz to 40 Hz</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Set how often a new figure starts. The current figure finishes before another begins.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>SIZE</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>8 ms to 240 ms</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Set the duration of one fragment or grain. Where a numeric Overlap sets duration automatically, the editor shows Auto.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>WINDOW</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>Hann · Sine · Triangle · Tukey · Perc · Reverse</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Shape the amplitude of each grain from its attack to its release.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Control</span>OVERLAP</th><td role="cell"><span class="cell-label" aria-hidden="true">Range or choices</span>Free · 0.5× · 1× · 1.5× · 2× · 3× · 4×</td><td role="cell"><span class="cell-label" aria-hidden="true">What it controls</span>Set the window length relative to attack spacing. Free retains Size in milliseconds.</td></tr>
+</tbody></table>
+        <h2 id="gesture">Play the controls from a path</h2>
+        <p><strong>SOUND → EDIT → PATH</strong> can send Speed, Edge or Dwell to Bandwidth, Erosion or Splinters. Start with one route and draw a phrase to hear the change. <a href="playing.html#articulation">Set up path articulation</a>.</p>
+        <p>The other editor tabs shape the level and filter for this path. <a href="sound.html#envelopes">Amp and filter envelopes</a> · <a href="capture.html#control-clips">Record a control movement</a></p>
+<nav class="page-nav" aria-label="Chapter navigation"><a class="page-nav-link" href="engine-etch.html"><span>Previous</span>Etch</a><a class="page-nav-link next" href="engine-seam.html"><span>Next</span>Seam</a></nav>
+      </main>
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2><a href="#play">Play Spall</a><a href="#page-change">Change</a><a href="#page-burst">Burst</a><a href="#page-grains">Grains</a><a href="#gesture">Play the controls from a path</a></aside>
+    </div>
+    <footer class="manual-footer"><a href="index.html">s3g SLAB manual</a> · <a href="https://github.com/s3g/s3g-slab/releases">APK releases</a></footer>
+    <dialog class="media-lightbox" aria-label="Enlarged figure">
+      <form method="dialog"><button type="submit" autofocus>Close image</button></form>
+      <img alt="">
+    </dialog>
+    <script src="assets/lightbox.js"></script>
+  </body>
+</html>

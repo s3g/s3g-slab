@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Engine reference · s3g SLAB manual</title>
+    <link rel="icon" type="image/svg+xml" href="assets/nout-icon.svg">
+    <link rel="stylesheet" href="assets/manual.css?v=5">
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="index.html">s3g SLAB <span>MANUAL</span></a>
+      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="lanes.html">Lanes &amp; groups</a><a href="sound.html">Sound</a><a href="engines.html" aria-current="page">Engines</a><a href="mixer.html">Mix &amp; FX</a><a href="midi.html">MIDI</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
+    </header>
+    <div class="page-shell">
+      <main class="content" id="content">
+<p class="eyebrow">Engine reference</p>
+        <h1>Engine reference</h1>
+        <p class="lead">Choose from eight TIME engines, six SPECTR engines and five SYNTH engines. Each reference follows the pages on Thor and includes a starting sound to try.</p>
+<p>A bank has six paths. Loading a sound changes the selected path. <strong>Load All 6</strong> can fill the unassigned paths or replace the whole bank. <a href="sound.html#engines">Browse, audition and copy sounds</a>.</p>
+        <h2 id="time">TIME engines</h2>
+        <p>Play and rearrange fragments of your own recordings. The irregular plates share the bank’s source material.</p>
+        <table data-cols="2" role="table" class="">
+        <thead role="rowgroup"><tr role="row"><th scope="col">Engine</th><th scope="col">What you hear</th></tr></thead>
+        <tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-sample.html">Sample</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Keep a recording recognizable, moving from one fragment to the next as the path crosses the field.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-grains.html">Grains</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Scatter short windows of a recording, or arrange them around an attack, a stable body or a second plate.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-weave.html">Weave</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Build sustained layers from long overlapping reads while a path travels between fragments.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-pulsar.html">Pulsar</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Break a fragment into a train of windowed pulses. The repetition rate and the shape of each pulse are independent.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-motion.html">Motion</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Move a short reading window through a plate, either on its own clock or under your finger.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-wavesets.html">Wavesets</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Cut a waveform into groups of cycles and repeat or rearrange them while preserving their local contour.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-stochastic.html">Stochastic</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Turn a stable loop into a changing wave. Walk bends its speed and level. Mutate repeatedly reshapes a short piece of the recording.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-formant.html">Formant</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Read a voiced recording in windows aligned to its detected pitch periods. Pitch and vowel color can move separately.</td></tr>
+</tbody></table>
+        <h2 id="spectr">SPECTR engines</h2>
+        <p>Play grains from the measured frequencies of each plate. The field starts as a staggered hexagonal grid.</p>
+        <table data-cols="2" role="table" class="">
+        <thead role="rowgroup"><tr role="row"><th scope="col">Engine</th><th scope="col">What you hear</th></tr></thead>
+        <tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-stipple.html">Stipple</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Play one group of frequencies at a time, like a moving mask over the recording.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-etch.html">Etch</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Turn the strongest resonances in a plate into a pitched figure or chord.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-spall.html">Spall</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Translate changes in the spectrum into short bursts of grains.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-seam.html">Seam</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Compare two plates and play the resonances they share or the ones that set them apart.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-shear.html">Shear</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Read frequency bands from different points in a fragment and fan their attacks out in time.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-dendrite.html">Dendrite</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Build a branching pitch figure from the interval between two measured peaks.</td></tr>
+</tbody></table>
+        <h2 id="synth">SYNTH engines</h2>
+        <p>Play the factory source families across a pitched diamond field. Choose the root and scale under Sound → Pitch.</p>
+        <table data-cols="2" role="table" class="">
+        <thead role="rowgroup"><tr role="row"><th scope="col">Engine</th><th scope="col">What you hear</th></tr></thead>
+        <tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-errant.html">Errant</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Play related fragments of a tone whose shape changes through inheritance, mutation and cross-routing.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-wave-geometry.html">Wave Geometry</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Excite a small stereo mesh with a pitched tone or a sharp impulse and fold the response.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-lf-synth.html">LF Synth</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Play low membrane tones, rim strikes and coupled resonances from the factory field.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-fault.html">Fault</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Play pitched fragments shaped by digital coding errors, with a recoverable bass layer.</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Engine</span><a href="engine-stack.html">Stack</a></th><td role="cell"><span class="cell-label" aria-hidden="true">What you hear</span>Play string fragments through a coupled amplifier and speaker model, from short picks to sustained feedback.</td></tr>
+</tbody></table>
+<nav class="page-nav" aria-label="Chapter navigation"><a class="page-nav-link" href="sound.html"><span>Previous</span>Sound</a><a class="page-nav-link next" href="engine-sample.html"><span>Next</span>Sample</a></nav>
+      </main>
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2><a href="#time">TIME engines</a><a href="#spectr">SPECTR engines</a><a href="#synth">SYNTH engines</a></aside>
+    </div>
+    <footer class="manual-footer"><a href="index.html">s3g SLAB manual</a> · <a href="https://github.com/s3g/s3g-slab/releases">APK releases</a></footer>
+    <dialog class="media-lightbox" aria-label="Enlarged figure">
+      <form method="dialog"><button type="submit" autofocus>Close image</button></form>
+      <img alt="">
+    </dialog>
+    <script src="assets/lightbox.js"></script>
+  </body>
+</html>

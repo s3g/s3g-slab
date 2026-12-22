@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MIDI and controllers · s3g SLAB manual</title>
+    <link rel="icon" type="image/svg+xml" href="assets/nout-icon.svg">
+    <link rel="stylesheet" href="assets/manual.css?v=5">
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="index.html">s3g SLAB <span>MANUAL</span></a>
+      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="lanes.html">Lanes &amp; groups</a><a href="sound.html">Sound</a><a href="engines.html">Engines</a><a href="mixer.html">Mix &amp; FX</a><a href="midi.html" aria-current="page">MIDI</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
+    </header>
+    <div class="page-shell">
+      <main class="content" id="content">
+<p class="eyebrow">MIDI and controllers</p>
+        <h1>MIDI and controllers</h1>
+        <p class="lead">A MIDI CC bank turns drawn paths into outgoing controller messages. MIDI Learn works in the other direction, letting external controls adjust the instrument.</p>
+<h2 id="field">Play a MIDI CC bank</h2>
+        <p>Select a bank and choose <strong>MIDI CC</strong>. In <strong>SETUP → MIDI I/O</strong>, select the output that feeds your instrument or computer. On the receiving instrument, assign two continuous controls to the X and Y messages for P1. Draw a diagonal on Field. Both controls should move. Draw a horizontal line to hear X change while Y holds still.</p>
+        <figure class=""><a class="figure-link" data-lightbox href="assets/midi-field.webp"><img src="assets/midi-field.webp" width="1920" height="1080" alt="Five colored MIDI CC paths playing across the upper Field." loading="lazy" decoding="async"></a><figcaption>In a MIDI CC bank the colored lines trace controller movements. Each path can drive a different set of controls.</figcaption></figure>
+        <h2 id="assignments">Choose the outgoing messages</h2>        <p>In a <strong>MIDI CC</strong> bank, open <strong>CC Assignments</strong> and select P1–P6 across the upper screen. In 7-bit mode, enter a unique number from 0 to 119 or clear the field to disable that signal. You can switch paths while editing. <strong>Done</strong> accepts the edits and <strong>Back</strong> discards them. In 14-bit mode the assignments are automatic.</p>
+        <figure>
+          <a class="figure-link" data-lightbox href="assets/cc-assignments.webp"><img src="assets/cc-assignments.webp" width="1920" height="1080" alt="Automatic 14-bit CC assignments for path P4, showing five CC pairs and the single Gate and Ready controllers." loading="lazy" decoding="async"></a>
+          <figcaption>Select a path to read its 14-bit controller pairs. Gate and Ready each send one CC.</figcaption>
+        </figure>
+<table data-cols="3" role="table" class="">
+        <thead role="rowgroup"><tr role="row"><th scope="col">Signal</th><th scope="col">What the receiving instrument gets</th><th scope="col">Default 7-bit CC for P1–P6</th></tr></thead>
+        <tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Signal</span>X / Y</th><td role="cell"><span class="cell-label" aria-hidden="true">What the receiving instrument gets</span>Horizontal and vertical position. Try filter cutoff on X and resonance on Y.</td><td role="cell"><span class="cell-label" aria-hidden="true">Default 7-bit CC for P1–P6</span>X 16–21 · Y 22–27</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Signal</span>Z</th><td role="cell"><span class="cell-label" aria-hidden="true">What the receiving instrument gets</span>Touch pressure or contact size along the gesture.</td><td role="cell"><span class="cell-label" aria-hidden="true">Default 7-bit CC for P1–P6</span>70–75</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Signal</span>VX / VY</th><td role="cell"><span class="cell-label" aria-hidden="true">What the receiving instrument gets</span>Horizontal and vertical movement velocity.</td><td role="cell"><span class="cell-label" aria-hidden="true">Default 7-bit CC for P1–P6</span>VX 76–81 · VY 102–107</td></tr>
+<tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">Signal</span>Gate / Ready</th><td role="cell"><span class="cell-label" aria-hidden="true">What the receiving instrument gets</span>Gate follows path contact. Ready sends 127 when the lane initializes and again as its gate opens.</td><td role="cell"><span class="cell-label" aria-hidden="true">Default 7-bit CC for P1–P6</span>Gate 108–113 · Ready 114–119</td></tr>
+</tbody></table>
+        <p>The numbers rise by one per path. For example, with the default 7-bit map, P2 sends X on CC 17 and Y on CC 23. If the receiving instrument accepts ordinary CC, use 7-bit. Use 14-bit when the receiver expects paired messages. The assignment screen shows both numbers in each pair.</p>
+        <h2 id="input">Use a controller with SLAB</h2>
+        <p>Input and output ports are selected independently under <strong>SETUP → MIDI I/O</strong>. Choose the input for your controller. Open <strong>SETUP → MIDI LEARN → ADD</strong>, choose a target, tap <strong>LEARN CC</strong>, move one physical control and save. Test one mapping before assigning the rest. For a USB cable connection to a computer, see <a href="interface.html#usb-midi-script">Enable USB MIDI</a>.</p>
+        <h3 id="dj-controller">Set up a DJ controller</h3>
+        <ol>
+          <li>Connect the controller and set its faders to send <strong>absolute 7-bit MIDI CC</strong>. In <strong>SETUP → MIDI I/O</strong>, choose its input port or <strong>All inputs</strong>.</li>
+          <li>Open <strong>SETUP → MIDI LEARN → ADD → TARGET → BANK MIX</strong>. Select <strong>GROUP 1 LEVEL</strong>, tap <strong>LEARN CC</strong>, move the left channel fader, then tap <strong>SAVE</strong>.</li>
+          <li>Repeat for <strong>GROUP 2 LEVEL</strong> with the right channel fader and <strong>CROSSFADE</strong> with the horizontal fader. If a fader runs backwards, swap <strong>FROM</strong> and <strong>TO</strong> for that assignment.</li>
+          <li>In <strong>BANK → MIX ALL → GROUPS</strong>, choose <strong>SPLIT 4+4</strong> and turn <strong>XFADE ON</strong>. Move the horizontal fader to hear the transition. You can return to a playing page and keep mixing from the controller.</li>
+        </ol>
+        <p>To mix banks individually, learn <strong>BANK A LEVEL</strong> through <strong>BANK H LEVEL</strong>. For <strong>BANK A MUTE</strong> through <strong>BANK H MUTE</strong> or <strong>CROSSFADE ON</strong>, use latching buttons that send 127 for on and 0 for off. With Xfade off, the controller can still set the starting position for the next fade.</p>
+        <p><strong>MUTE</strong> on a group silences its banks together and preserves their individual levels and mutes. Scenes recall both group mutes. MIDI Learn includes separate Group 1 Mute and Group 2 Mute destinations. <strong>MIX ALL</strong> reopens the last Banks or Groups tab.</p>
+        <h3 id="dj44">Faderfox DJ44</h3>
+        <p>Connect the controller to Thor and open <strong>SETUP → MIDI I/O → DJ44</strong>. Select its port. The dedicated surface handles input and LED/LCD feedback. Other MIDI ports can still use MIDI Learn. Enable <strong>Follow on Thor</strong> to open the mixer page you are adjusting. With pickup, sweep a physical knob or fader across the saved value before it takes control.</p>
+        <table data-cols="2" role="table">
+        <thead role="rowgroup"><tr role="row"><th scope="col">DJ44 control</th><th scope="col">SLAB action</th></tr></thead>
+        <tbody role="rowgroup">
+          <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">DJ44 control</span>Deck faders, crossfader, Kill</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Group 1 and Group 2 level, crossfade, and independent group mute. Enable Xfade on the Groups tab.</td></tr>
+          <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">DJ44 control</span>Shift + − / +</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Browse the banks assigned to the deck’s group. Thor shows each deck’s bank and path. Unshifted − / + selects a playhead.</td></tr>
+          <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">DJ44 control</span>FX Assign arrows, Filter key</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Choose one of the bank’s six path strips, then switch between MIX and SENDS. Strip selection and playhead selection are independent.</td></tr>
+          <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">DJ44 control</span>Gain, High, Mid, Low, Filter, Pan</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>In MIX these adjust level, high, mid, low, mid frequency and pan. In SENDS the four middle knobs adjust Delay, Reverb, Ensemble and Duck Key.</td></tr>
+          <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">DJ44 control</span>Play, Sync, In / Out, Size</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Play or pause the selected path. Sync rewinds the whole group. In and Out capture the group passage. Turn Size to resize or press to restart.</td></tr>
+          <tr role="row"><th scope="row" role="rowheader"><span class="cell-label" aria-hidden="true">DJ44 control</span>Hotcues 1–4</th><td role="cell"><span class="cell-label" aria-hidden="true">SLAB action</span>Launch a populated control clip in the selected bank. Shift + hotcue selects one of the deck’s four fixed banks.</td></tr>
+        </tbody></table>
+<nav class="page-nav" aria-label="Chapter navigation"><a class="page-nav-link" href="mixer.html"><span>Previous</span>Mix &amp; FX</a><a class="page-nav-link next" href="capture.html"><span>Next</span>Capture</a></nav>
+      </main>
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2><a href="#field">Play a MIDI CC bank</a><a href="#assignments">Choose the outgoing messages</a><a href="#input">Use a controller with SLAB</a><a href="#dj-controller">Set up a DJ controller</a><a href="#dj44">Faderfox DJ44</a></aside>
+    </div>
+    <footer class="manual-footer"><a href="index.html">s3g SLAB manual</a> · <a href="https://github.com/s3g/s3g-slab/releases">APK releases</a></footer>
+    <dialog class="media-lightbox" aria-label="Enlarged figure">
+      <form method="dialog"><button type="submit" autofocus>Close image</button></form>
+      <img alt="">
+    </dialog>
+    <script src="assets/lightbox.js"></script>
+  </body>
+</html>

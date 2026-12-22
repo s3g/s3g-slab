@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>s3g SLAB manual</title>
     <link rel="icon" type="image/svg+xml" href="assets/nout-icon.svg">
-    <link rel="stylesheet" href="assets/manual.css?v=4">
+    <link rel="stylesheet" href="assets/manual.css?v=5">
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
     <header class="site-header">
       <a class="brand" href="index.html">s3g SLAB <span>MANUAL</span></a>
-      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html" aria-current="page">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="sound.html">Sound</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
+      <nav class="top-nav" aria-label="Manual chapters"><a href="index.html" aria-current="page">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="lanes.html">Lanes &amp; groups</a><a href="sound.html">Sound</a><a href="engines.html">Engines</a><a href="mixer.html">Mix &amp; FX</a><a href="midi.html">MIDI</a><a href="capture.html">Capture</a><a href="https://github.com/s3g/s3g-slab">GitHub</a></nav>
     </header>
     <div class="page-shell">
       <main class="content" id="content">
@@ -19,16 +19,7 @@
         <h1 class="home-title">s3g SLAB</h1>
         <hr class="home-title-rule">
         <p class="lead">Draw paths through a field on the AYN Thor. TIME and SPECTR play fragments from your samples. In SYNTH, each path plays a pitched engine and you can start with an empty sample library.</p>
-        <div class="screen-pair">
-        <figure>
-          <a class="figure-link" data-lightbox href="assets/field-contacts.png"><img src="assets/field-contacts.png" width="960" height="540" alt="Three touches light separate plates in the upper Field." loading="lazy"></a>
-          <figcaption>Upper display · Draw across plates to hear successive fragments.</figcaption>
-        </figure>
-        <figure class="capture-figure">
-          <a class="figure-link" data-lightbox href="assets/time.webp"><img src="assets/time.webp" width="1240" height="1080" alt="Lower TIME bank with six paths and the Sound controls." loading="lazy"></a>
-          <figcaption>Lower display · Select a path, load WAVs and choose its sound.</figcaption>
-        </figure>
-        </div>
+        <figure class=""><a class="figure-link" data-lightbox href="assets/time-field.webp"><img src="assets/time-field.webp" width="1884" height="1044" alt="Six colored contacts distributed across the irregular TIME field." loading="lazy" decoding="async"></a><figcaption>Upper display · Six playing paths, each lighting its current plate.</figcaption></figure>
         <h2 id="install">Install</h2>
         <p>This manual covers <strong>0.15.0</strong>. Find published APKs under <a href="https://github.com/s3g/s3g-slab/releases">SLAB releases</a>, or <a href="https://github.com/s3g/s3g-slab/blob/main/BUILDING.md">build it from source</a>.</p>
         <h2 id="first-sound">Make your first sound</h2>
@@ -36,19 +27,30 @@
           <li>Open <strong>BANK</strong>, choose a bank, and assign it to <strong>TIME</strong> or <strong>SPECTRAL</strong>.</li>
           <li>Open <strong>SOUND</strong> and choose <strong>LOAD WAVS</strong> or <strong>FOLDER</strong>.</li>
           <li>Select a path and choose <strong>BROWSE</strong>. Audition a sound and tap <strong>LOAD</strong>.</li>
-          <li>Draw over the upper <strong>FIELD</strong>. Arm <strong>CAPTURE</strong> to keep the path playing.</li>
+          <li>Draw over the upper <strong>FIELD</strong>. To keep a phrase, arm <strong>CAPTURE</strong> before drawing and lift to loop it.</li>
         </ol>
+        <figure class="capture-figure">
+          <a class="figure-link" data-lightbox href="assets/time.webp"><img src="assets/time.webp" width="1240" height="1080" alt="Lower TIME bank with six paths and the Sound controls." loading="lazy"></a>
+          <figcaption>An empty TIME bank before recording. Load WAVs here, then select the sound for P1.</figcaption>
+        </figure>
         <p>For a first sound without importing audio, choose <strong>BANK → SYNTH</strong> and play a diamond. See <a href="sound.html#synth">Play a synth field</a>.</p>
+        <h3 id="first-check">If the field is silent</h3>
+        <p>Start in <strong>SYNTH</strong> to check playback with the built-in sounds. In <strong>TIME</strong> or <strong>SPECTR</strong>, load a WAV and touch a playable plate. A dark gray rest is silent. If <strong>Browse → Audition</strong> plays but a path is quiet, check its level and mute in Mix, its bank and group levels in Mix All, and whether the Sieve is covering the contact. A MIDI CC bank plays the instrument receiving its messages.</p>
         <h2 id="manual">Manual chapters</h2>
         <dl class="section-links">
-          <div><dt><a href="interface.html">Interface</a></dt><dd>Two displays, controller navigation, Rotary and Tape, and scene chains.</dd></div>
+          <div><dt><a href="interface.html">Interface</a></dt><dd>Match the numbers on the Thor diagram to the touchscreens, sticks, face buttons and shoulders.</dd></div>
           <div><dt><a href="playing.html">Playing</a></dt><dd>Draw or play keys, loop a gesture, move plates with Drift, and shape their response with Sieve.</dd></div>
+          <div><dt><a href="lanes.html">Lanes &amp; groups</a></dt><dd>Scrub six path loops, move several gestures together and mark a group loop in Rings.</dd></div>
           <div><dt><a href="sound.html">Sound</a></dt><dd>Import WAVs, generate plates, transform material, and choose TIME, SPECTR or SYNTH engines.</dd></div>
+          <div><dt><a href="engines.html">Engines</a></dt><dd>Find a playing example, editor screenshot and parameter reference for each of the 19 engines.</dd></div>
+          <div><dt><a href="mixer.html">Mix &amp; FX</a></dt><dd>Balance paths, set sends and ducking, crossfade banks and shape the stereo output.</dd></div>
+          <div><dt><a href="midi.html">MIDI</a></dt><dd>Send gestures to another instrument or map an external controller to SLAB.</dd></div>
           <div><dt><a href="capture.html">Capture</a></dt><dd>Record Control Clips, save a scene or project, and export a performance.</dd></div>
         </dl>
         <nav class="page-nav" aria-label="Chapter navigation"><a class="page-nav-link next" href="interface.html"><span>Next</span>Interface</a></nav>
       </main>
-      <aside class="toc" aria-label="On this page"><div class="toc-section"><h2>On this page</h2><a href="#install">Install</a><a href="#first-sound">Make your first sound</a><a href="#manual">Manual chapters</a></div></aside>
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2><a href="#install">Install</a><a href="#first-sound">Make your first sound</a><a href="#first-check">If the field is silent</a><a href="#manual">Manual chapters</a></aside>
     </div>
     <footer class="manual-footer"><a href="index.html">s3g SLAB manual</a> · <a href="https://github.com/s3g/s3g-slab/releases">APK releases</a></footer>
     <dialog class="media-lightbox" aria-label="Enlarged figure">
