@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>s3g SLAB manual</title>
     <link rel="icon" type="image/svg+xml" href="assets/nout-icon.svg">
-    <link rel="stylesheet" href="assets/manual.css?v=5">
+    <link rel="stylesheet" href="assets/manual.css?v=7">
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
@@ -15,11 +15,17 @@
     </header>
     <div class="page-shell">
       <main class="content" id="content">
-        <p class="eyebrow">AYN Thor · Field instrument</p>
         <h1 class="home-title">s3g SLAB</h1>
         <hr class="home-title-rule">
         <p class="lead">Draw paths through a field on the AYN Thor. TIME and SPECTR play fragments from your samples. In SYNTH, each path plays a pitched engine and you can start with an empty sample library.</p>
-        <figure class=""><a class="figure-link" data-lightbox href="assets/time-field.webp"><img src="assets/time-field.webp" width="1884" height="1044" alt="Six colored contacts distributed across the irregular TIME field." loading="lazy" decoding="async"></a><figcaption>Upper display · Six playing paths, each lighting its current plate.</figcaption></figure>
+        <figure>
+          <a class="figure-link" data-lightbox id="field-preview" href="assets/time-field-poster.webp">
+            <img src="assets/time-field-poster.webp" width="752" height="416" alt="Colored contacts follow four paths through a shifting 128-cell TIME field with eight dark gray rest cells.">
+          </a>
+          <figcaption>Draw a path and lift to loop it. This TIME field has 120 sound cells and eight dark gray rests.
+            <button type="button" id="field-motion" hidden>Play animation</button>
+          </figcaption>
+        </figure>
         <h2 id="install">Install</h2>
         <p>This manual covers <strong>0.15.0</strong>. Find published APKs under <a href="https://github.com/s3g/s3g-slab/releases">SLAB releases</a>, or <a href="https://github.com/s3g/s3g-slab/blob/main/BUILDING.md">build it from source</a>.</p>
         <h2 id="first-sound">Make your first sound</h2>
@@ -57,6 +63,7 @@
       <form method="dialog"><button type="submit" autofocus>Close image</button></form>
       <img alt="">
     </dialog>
+    <script src="assets/field-preview.js"></script>
     <script src="assets/lightbox.js"></script>
   </body>
 </html>
