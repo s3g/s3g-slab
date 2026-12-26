@@ -94,9 +94,8 @@ final class RoutSceneLibrary {
             int path = in.readByte(), node = in.readByte();
             Entry entry = null;
             if (!name.isEmpty() && new File(name).getName().equals(name) && name.endsWith(SCENE_EXTENSION)) {
-                File file = new File(library, name);
-                try (DataInputStream header = open(file)) {
-                    entry = new Entry(file, validateName(header.readUTF()));
+                try {
+                    entry = findScene(name);
                 } catch (IOException ignored) {
                     // The source scene may have been removed since this checkpoint.
                 }
@@ -192,10 +191,26 @@ final class RoutSceneLibrary {
     }
 
     Entry findScene(String fileName) throws IOException {
-        for (Entry entry : list()) {
-            if (entry.file.getName().equals(fileName)) return entry;
+        initialize();
+        if (!new File(fileName).getName().equals(fileName) || !fileName.endsWith(SCENE_EXTENSION))
+            throw new IOException("Invalid scene ID");
+        File scene = new File(library, fileName);
+        if (!scene.isFile() && !new File(scene + ".bak").isFile()) {
+            File[] imports = library.listFiles(f -> f.isDirectory() && f.getName().startsWith("import-"));
+            if (imports == null) throw new IOException("Cannot list imported scenes");
+            for (File directory : imports) {
+                File candidate = new File(directory, fileName);
+                if (candidate.isFile() || new File(candidate + ".bak").isFile()) {
+                    scene = candidate;
+                    break;
+                }
+            }
         }
-        throw new IOException("Missing scene");
+        try (DataInputStream header = open(scene)) {
+            return new Entry(scene, validateName(header.readUTF()));
+        } catch (java.io.FileNotFoundException missing) {
+            throw new IOException("Missing scene", missing);
+        }
     }
 
     List<GestureScenes.Scene> prepareChain(RoutSceneChain chain) throws IOException {
@@ -388,6 +403,176 @@ final class RoutSceneLibrary {
         if (!supplied.equals(ids)) throw new IOException("Project is missing corpus audio");
     }
 
+    static final String PACK_APP = "SLAB", PACK_EXTENSION = ".slabpack";
+
+    boolean importedPack(ScenePack pack) throws IOException {
+        initialize();
+        File[] matches = library.listFiles((dir, name) -> name.startsWith("import-pack-" + pack.id + "-"));
+        if (matches == null) throw new IOException("Cannot check the scene library");
+        return matches.length > 0;
+    }
+
+    ScenePack exportPack(File target, String title, List<Entry> selected, List<Entry> chains) throws IOException {
+        Map<String,Entry> available = new HashMap<>(), included = new java.util.LinkedHashMap<>();
+        for (Entry entry : list()) available.put(entry.file.getName(), entry);
+        for (Entry entry : selected) included.put(entry.file.getName(), entry);
+        List<RoutSceneChain> sequences = new ArrayList<>();
+        ScenePack pack = new ScenePack(PACK_APP, title, UUID.randomUUID().toString());
+        for (Entry entry : chains) {
+            RoutSceneChain chain = readChain(entry);
+            for (RoutSceneChain.Step step : chain.steps) {
+                if (step.isRest()) continue;
+                Entry source = available.get(step.scene);
+                if (source == null) throw new IOException(entry.name + " is missing scene " + step.label);
+                included.put(step.scene, source);
+            }
+            sequences.add(chain);
+            pack.chains.add(entry.name);
+        }
+        if (included.size() + chains.size() == 0 || included.size() + chains.size() > ScenePack.MAX_ITEMS)
+            throw new IOException("Choose scenes or chains within the pack limit");
+        try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(target)))) {
+            DataOutputStream out = new DataOutputStream(zip);
+            Set<String> materials = new java.util.TreeSet<>();
+            int i = 0;
+            for (Entry entry : included.values()) {
+                pack.scenes.put(entry.file.getName(), entry.name);
+                zip.putNextEntry(new ZipEntry(ScenePack.scenePath(i++)));
+                try {
+                    GestureScenes.Scene scene = read(entry);
+                    collectMaterials(scene, materials);
+                    GestureScenes.write(out, scene);
+                } catch (IOException problem) { throw new IOException(entry.name + ": " + problem.getMessage(), problem); }
+                zip.closeEntry();
+            }
+            for (i = 0; i < sequences.size(); i++) {
+                zip.putNextEntry(new ZipEntry(ScenePack.chainPath(i)));
+                sequences.get(i).write(out);
+                zip.closeEntry();
+            }
+            for (String id : materials) {
+                File[] sources = packWavs(new File(new File(files, "material"), id));
+                if (sources == null || sources.length == 0) throw new IOException("Missing corpus audio: " + id);
+                java.util.Arrays.sort(sources);
+                for (File wav : sources) {
+                    String key = id + "/" + wav.getName();
+                    if (!validPackAsset(key, wav.length())) throw new IOException("Invalid corpus WAV " + key);
+                    pack.media.put(key, wav.length());
+                    zip.putNextEntry(new ZipEntry("media/" + key));
+                    java.nio.file.Files.copy(wav.toPath(), zip);
+                    zip.closeEntry();
+                }
+            }
+            pack.writeManifest(zip);
+        }
+        return ScenePack.inspect(target, PACK_APP);
+    }
+
+    ScenePack importPack(File source) throws IOException {
+        Set<String> used = names(list(), null), usedChains = names(listChains(), null);
+        String session = UUID.randomUUID().toString();
+        File staging = new File(library, ".import-" + session);
+        File media = new File(files, ".pack-media-" + session);
+        List<File> installed = new ArrayList<>();
+        boolean committed = false;
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(source)) {
+            ScenePack pack = ScenePack.inspect(zip, PACK_APP);
+            ensureDirectory(staging);
+            ensureDirectory(media);
+            if (files.getUsableSpace() < pack.unpackedBytes()) throw new IOException("Insufficient storage to unpack scenes and audio");
+            Set<String> referenced = new HashSet<>(), supplied = new HashSet<>(), verifiedAnalysis = new HashSet<>();
+            File destination = new File(files, "material");
+            Map<String,String> relocated = new HashMap<>();
+            for (Map.Entry<String,Long> asset : pack.media.entrySet()) {
+                String key = asset.getKey();
+                String corpus = key.substring(0, key.indexOf('/'));
+                supplied.add(corpus);
+                File wav = new File(media, key);
+                ensureDirectory(wav.getParentFile());
+                long size = asset.getValue();
+                ScenePack.read(zip, "media/" + key, size, in -> {
+                    try (FileOutputStream out = new FileOutputStream(wav)) {
+                        if (ScenePack.copy(in, out, size) != size) throw new IOException("Incomplete corpus WAV");
+                    }
+                    return null;
+                });
+                try (DataInputStream header = new DataInputStream(new FileInputStream(wav))) {
+                    if (header.readInt() != 0x52494646) throw new IOException("Invalid WAV in pack");
+                    header.readInt();
+                    if (header.readInt() != 0x57415645) throw new IOException("Invalid WAV in pack");
+                }
+            }
+            for (String id : supplied) {
+                File existing = new File(destination, id);
+                if (existing.exists() && !sameCorpus(existing, new File(media, id)))
+                    relocated.put(id, UUID.randomUUID().toString());
+            }
+            Map<String,String> ids = new HashMap<>(), labels = new HashMap<>();
+            int i = 0;
+            for (Map.Entry<String,String> row : pack.scenes.entrySet()) {
+                String name = availableName(row.getValue(), used);
+                String id = UUID.randomUUID() + SCENE_EXTENSION;
+                ids.put(row.getKey(), id);
+                labels.put(row.getKey(), name);
+                GestureScenes.Scene scene = ScenePack.read(zip, ScenePack.scenePath(i++), ScenePack.MAX_BYTES,
+                        GestureScenes::read);
+                collectMaterials(scene, referenced);
+                for (int bank = 0; bank < GestureEngine.MIDI_BANKS; bank++) {
+                    GestureScenes.Scene state = scene.bank(bank);
+                    if (state == null || state.synth == null) continue;
+                    String corpus = state.synth.materialId;
+                    if (corpus.isEmpty()) continue;
+                    if (!supplied.contains(corpus)) throw new IOException("Missing corpus audio for " + name);
+                    String settings = corpus + "/" + state.synth.materialSort + "/" + state.synth.analysis.key();
+                    if (verifiedAnalysis.add(settings)) NoutCorpus.read(media, corpus, state.synth.materialSort, state.synth.analysis);
+                    String replacement = relocated.get(corpus);
+                    if (replacement != null) state.synth.materialId = replacement;
+                }
+                write(new Entry(new File(staging, id), name), scene);
+            }
+            i = 0;
+            for (String label : pack.chains) {
+                RoutSceneChain chain = ScenePack.read(zip, ScenePack.chainPath(i++), 1 << 20, RoutSceneChain::read);
+                for (RoutSceneChain.Step step : chain.steps) {
+                    if (!step.isRest() && !ids.containsKey(step.scene)) throw new IOException("Missing chain scene: " + step.label);
+                }
+                writeChain(new Entry(new File(staging, UUID.randomUUID() + CHAIN_EXTENSION),
+                        availableName(label, usedChains)), chain.remap(ids, labels));
+            }
+            if (!referenced.equals(supplied)) throw new IOException("Corpus inventory does not match the scenes");
+            if (!supplied.isEmpty()) ensureDirectory(destination);
+            for (String id : supplied) {
+                File dest = new File(destination, relocated.getOrDefault(id, id));
+                if (dest.exists()) continue;
+                java.nio.file.Files.move(new File(media, id).toPath(), dest.toPath());
+                installed.add(dest);
+            }
+            if (!staging.renameTo(new File(library, "import-pack-" + pack.id + "-" + session)))
+                throw new IOException("Could not add the scene pack");
+            committed = true;
+            return pack;
+        } finally {
+            if (!committed) for (File file : installed) ScenePack.remove(file);
+            ScenePack.remove(media);
+            ScenePack.remove(staging);
+        }
+    }
+
+    private static File[] packWavs(File dir) {
+        return dir.listFiles((parent, name) -> name.matches("[0-9]{2}\\.wav"));
+    }
+
+    private static boolean sameCorpus(File a, File b) throws IOException {
+        File[] left = packWavs(a), right = packWavs(b);
+        if (left == null || right == null || left.length != right.length) return false;
+        for (File wav : left) if (!ScenePack.identical(wav, new File(b, wav.getName()))) return false;
+        return true;
+    }
+
+    static boolean validPackAsset(String key, long size) {
+        return key.matches("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/[0-9]{2}\\.wav") && size >= 44 && size <= MAX_SOURCE_BYTES;
+    }
+
     private void initialize() throws IOException {
         if (initialized) return;
         ensureDirectory(library);
@@ -502,7 +687,7 @@ final class RoutSceneLibrary {
         return "scenes/" + (index + 1) + SCENE_EXTENSION;
     }
 
-    private static String validateName(String name) throws IOException {
+    static String validateName(String name) throws IOException {
         String clean = name.trim();
         if (clean.isEmpty() || clean.length() > MAX_NAME) throw new IOException("Enter a scene name");
         for (int i = 0; i < clean.length(); i++) {

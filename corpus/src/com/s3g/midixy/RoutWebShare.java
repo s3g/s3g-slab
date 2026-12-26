@@ -268,7 +268,7 @@ final class RoutWebShare implements AutoCloseable {
         }
         String uploadId = headers.getOrDefault("x-rout-upload", "");
         if (!validName(name) || !uploadId.matches("[0-9a-f]{32}") || length <= 0 || headers.containsKey("transfer-encoding")) {
-            respond(out, "400 Bad Request", "Choose a .noutproject, .wav or .mp4 file with a valid filename.");
+            respond(out, "400 Bad Request", "Choose a .noutproject, .slabpack, .wav or .mp4 file with a valid filename.");
             return;
         }
         boolean sample = isWav(name);
@@ -276,7 +276,9 @@ final class RoutWebShare implements AutoCloseable {
             respond(out, "400 Bad Request", "Choose a WAV folder with valid folder names.");
             return;
         }
-        long limit = sample ? NoutCorpus.SOURCE_BYTES : isProject(name) ? PROJECT_LIMIT : RECORDING_LIMIT;
+        long limit = sample ? NoutCorpus.SOURCE_BYTES
+                : isPack(name) ? ScenePack.MAX_BYTES + (16L << 20)
+                : isProject(name) ? PROJECT_LIMIT : RECORDING_LIMIT;
         if (length > limit) {
             respond(out, "413 Content Too Large", sample ? "WAVs must be 52 MB or smaller."
                     : "This file is too large to transfer.");
@@ -304,6 +306,8 @@ final class RoutWebShare implements AutoCloseable {
         } finally { upload.release(); }
     }
 
+    static boolean isPack(String name) { return name.toLowerCase(Locale.ROOT).endsWith(RoutSceneLibrary.PACK_EXTENSION); }
+
     static boolean isProject(String name) { return name.toLowerCase(Locale.ROOT).endsWith(RoutSceneLibrary.PROJECT_EXTENSION); }
 
     static boolean isWav(String name) { return name.toLowerCase(Locale.ROOT).endsWith(".wav"); }
@@ -313,7 +317,7 @@ final class RoutWebShare implements AutoCloseable {
     }
 
     static boolean validName(String name) {
-        return validComponent(name, 220) && (isProject(name) || isRecording(name));
+        return validComponent(name, 220) && (isPack(name) || isProject(name) || isRecording(name));
     }
 
     static boolean validFolder(String folder) {

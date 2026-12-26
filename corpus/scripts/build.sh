@@ -6,8 +6,8 @@ if (( $# > 1 )); then print -u2 "Usage: $0 [thor|thor-release]"; exit 2; fi
 variant="${1:-thor}"
 case "$variant" in
     thor)
-        version_code=118
-        version_name=0.15.0-test.56
+        version_code=123
+        version_name=0.16.0-test.4
         key="${NOUT_DEBUG_KEYSTORE:-$app_dir/../.debug/debug.keystore}"
         signing=(--ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android)
         ;;

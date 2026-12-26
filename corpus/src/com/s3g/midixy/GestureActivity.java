@@ -135,6 +135,8 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private static final int FOLDER_ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION
             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static final String OUTPUT_BUFFER = "outputBuffer";
+    private static final int CHOOSE_PROJECT_SAVE_FOLDER = 462;
+    private static final String LAST_PROJECT_NAME = "lastProjectName";
     private static final String PROJECT_TREE = "projectTree", PROJECT_FOLDER = "projectFolder";
     private static final String SAMPLE_FOLDER = "sampleFolder";
     private static final ExecutorService SCENE_FILES = Executors.newSingleThreadExecutor();
@@ -323,6 +325,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private final RoutHistory<EditState> edits = new RoutHistory<>();
     private final RoutHistory<RoutSceneChain> chainEdits = new RoutHistory<>();
     private RoutClipboard clipboard;
+    private RoutDialog soundDestinationDialog;
     private int soundVariationPercent = 8;
     private Button redoButton;
     private RoutSceneLibrary.Entry currentScene, editingChain;
@@ -560,6 +563,9 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
     @Override protected void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        String stagedName = savedState == null ? null : savedState.getString("preparedScenePack");
+        if (stagedName != null && stagedName.matches("scene-pack-[-0-9]+\\.tmp"))
+            preparedPack = new File(getCacheDir(), stagedName);
         if (savedState != null) importBank = savedState.getInt("materialPickerBank", 0);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         zFullScale = getPreferences(MODE_PRIVATE).getInt("zFullScalePx", 40);
@@ -2089,6 +2095,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
             action(setupFileActions, "App folder", this::chooseBackupFolder);
             addPanelBelow(setup, setupFileActions, -1);
             setupShareActions = controlPanel(LinearLayout.HORIZONTAL);
+            action(setupShareActions, "Scene packs", this::showPackOptions);
             action(setupShareActions, "Wi-Fi share", this::showWebOptions);
             action(setupShareActions, "USB Finder", this::showUsbShare);
             addPanelBelow(setup, setupShareActions, -1);
@@ -2588,6 +2595,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
     @Override protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        if (preparedPack != null) outState.putString("preparedScenePack", preparedPack.getName());
         outState.putInt("materialPickerBank", importBank);
     }
 
@@ -6233,15 +6241,12 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                         else copyToClipboard(new RoutClipboard.Sound(soundSlotName, bank, soundSlot));
                     },
                     "Paste sound " + soundSlotName, sound != null && sound.canPaste(bank),
-                    () -> pasteSound(sound, bank, soundSlot, sound.sample));
-            if (bank.synthMode() && sound != null && sound.melodic) {
-                LinearLayout targets = controlPanel(LinearLayout.HORIZONTAL);
-                action(targets, "Paste sound to…", () -> {
-                    dialog.dismiss();
-                    showSoundDestinations(sound);
-                });
-                addPanelBelow(rows, targets, -1);
-            }
+                    () -> { if (engine == bank) pasteSound(sound, bankIndex, soundSlot, RoutClipboard.SOUND); });
+        }
+        if (sound != null) {
+            LinearLayout targets = controlPanel(LinearLayout.HORIZONTAL);
+            action(targets, "Paste sound to…", () -> { dialog.dismiss(); showSoundDestinations(sound); });
+            addPanelBelow(rows, targets, -1);
         }
         RoutClipboard.Bank bankCopy = clipboard instanceof RoutClipboard.Bank ? (RoutClipboard.Bank) clipboard : null;
         addClipboardRow(rows, dialog, "Copy bank " + bankName, true,
@@ -6281,55 +6286,145 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     }
 
     private void showSoundDestinations(RoutClipboard.Sound sound) {
-        GestureEngine bank = engine;
-        int bankIndex = activeBank;
-        LinearLayout body = controlPanel(LinearLayout.VERTICAL);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(body);
-        RoutDialog dialog = menu().setTitle(sound.source + "  /  " + sound.sample.engine.label)
-                .setView(scroll).setNegativeButton("Done", null).create();
-        TextView status = label("Choose a path in bank " + RoutPercussion.bankName(bankIndex), 13, MUTED);
-        for (int rowIndex = 0; rowIndex < 2; rowIndex++) {
-            boolean vary = rowIndex == 1;
-            String title = vary ? "Paste with variation" : "Paste";
-            body.addView(label(title.toUpperCase(Locale.ROOT), 13, INK));
-            LinearLayout row = controlPanel(LinearLayout.HORIZONTAL);
-            for (int i = 0; i < GestureEngine.LANES; i++) {
-                int path = i;
-                String address = pathAddress(path);
-                Button button = action(row, RoutPercussion.pathName(path), () -> {
-                    if (activeBank != bankIndex || engine != bank || !sound.canPaste(bank)) {
-                        dialog.dismiss();
-                        return;
-                    }
-                    NoutSamplePatch patch = vary
-                            ? sound.variation(java.util.concurrent.ThreadLocalRandom.current(), soundVariationPercent)
-                            : sound.sample;
-                    boolean changed = pasteSound(sound, bank, path, patch);
-                    status.setText(changed ? (vary ? "Variation" : "Sound") + " pasted to " + address
-                            : address + " already has this sound");
-                });
-                button.setContentDescription(title + " to " + address);
-                button.setTextColor(laneColors[path]);
-                button.setEnabled(sound.canPaste(bank));
-            }
-            addPanelBelow(body, row, -1);
-        }
-        addUpperSlider(body, "VARIATION RANGE", 1, 25, soundVariationPercent, v -> v + "%",
-                v -> soundVariationPercent = v, false).enableReset(8);
-        body.addView(status);
-        dialog.show();
+        new SoundDestinations(sound).show();
     }
 
-    private boolean pasteSound(RoutClipboard.Sound clip, GestureEngine bank, int slot, NoutSamplePatch patch) {
-        if (engine != bank || !clip.canPaste(bank) || !clip.changes(bank, slot, patch)) return false;
-        BankView view = currentBankView();
+    private final class SoundDestinations {
+        private final RoutClipboard.Sound sound;
+        private final Button[] bankKeys = new Button[banks.length];
+        private final Button[] include = new Button[3];
+        private final Button[] exact = new Button[GestureEngine.LANES];
+        private final Button[] variations = new Button[GestureEngine.LANES];
+        private int target = activeBank;
+        private int parts = RoutClipboard.SOUND;
+        private TextView status;
+        private View variationLabel, variationRow, rangeCard;
+
+        SoundDestinations(RoutClipboard.Sound sound) { this.sound = sound; }
+
+        void show() {
+            LinearLayout body = controlPanel(LinearLayout.VERTICAL);
+            ScrollView scroll = new ScrollView(GestureActivity.this);
+            scroll.addView(body);
+            RoutDialog.Builder builder = menu().upperEditor(GestureActivity.this)
+                    .setTitle("Copy to…  /  " + sound.source).setView(scroll);
+            if (!thorBuild()) builder.setNegativeButton("Done", null);
+            RoutDialog dialog = builder.create();
+            LinearLayout bankRow = controlPanel(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < bankKeys.length; i++) {
+                int index = i;
+                String letter = RoutPercussion.bankName(index);
+                bankKeys[i] = action(bankRow, letter, () -> { target = index; refresh(); });
+                bankKeys[i].setContentDescription("Destination bank " + letter);
+            }
+            addPanelBelow(body, bankRow, -1);
+            LinearLayout scopeRow = controlPanel(LinearLayout.HORIZONTAL);
+            String[] titles = {"Sound", "Mix", "Sends"};
+            for (int i = 0; i < titles.length; i++) {
+                int bit = 1 << i;
+                include[i] = action(scopeRow, titles[i], () -> { parts ^= bit; refresh(); });
+                include[i].setContentDescription("Include " + titles[i]);
+            }
+            addPanelBelow(body, scopeRow, -1);
+            status = label("", 13, MUTED);
+            body.addView(status);
+            body.addView(label("PASTE", 13, INK));
+            addPanelBelow(body, slots(exact, false), -1);
+            variationLabel = label("PASTE WITH VARIATION", 13, INK);
+            body.addView(variationLabel);
+            variationRow = slots(variations, true);
+            addPanelBelow(body, variationRow, -1);
+            TextView readout = label(soundVariationPercent + "%", 16, INK);
+            SeekBar range = slider(24, progress -> {
+                soundVariationPercent = progress + 1;
+                readout.setText(soundVariationPercent + "%");
+            });
+            range.setContentDescription("Variation range");
+            range.setProgress(soundVariationPercent - 1);
+            LinearLayout card = PopupInk.parameterBox(label("Variation range", 11, MUTED), readout, range);
+            BoxTouch.bind(card, () -> range.setProgress(7), card.getChildAt(0), readout, range);
+            rangeCard = card;
+            addPanelBelow(body, card, -1);
+            refresh();
+            soundDestinationDialog = dialog;
+            dialog.setOnDismissListener(ignored -> {
+                if (soundDestinationDialog == dialog) soundDestinationDialog = null;
+            });
+            dialog.show();
+        }
+
+        private LinearLayout slots(Button[] buttons, boolean vary) {
+            LinearLayout row = controlPanel(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < buttons.length; i++) {
+                int slot = i;
+                buttons[i] = action(row, "", () -> paste(slot, vary));
+            }
+            return row;
+        }
+
+        private void refresh() {
+            for (int i = 0; i < bankKeys.length; i++) {
+                boolean eligible = sound.canPaste(banks[i], parts);
+                bankKeys[i].setEnabled(eligible);
+                PanelStyle.tab(bankKeys[i], target == i && eligible, PanelStyle.ACCENT);
+                bankKeys[i].setAlpha(eligible ? 1f : .35f);
+            }
+            for (int i = 0; i < include.length; i++) {
+                boolean enabled = i == 0 || sound.hasStrip();
+                include[i].setEnabled(enabled);
+                PanelStyle.tab(include[i], (parts & (1 << i)) != 0, PanelStyle.ACCENT);
+                include[i].setAlpha(enabled ? 1f : .35f);
+            }
+            boolean eligible = sound.canPaste(banks[target], parts);
+            boolean vary = (parts & RoutClipboard.SOUND) != 0 && sound.hasVariation();
+            for (int i = 0; i < exact.length; i++) {
+                String address = stripAddress(target, i);
+                String slot = banks[target].synthMode() ? RoutPercussion.pathName(i) : RoutPercussion.nodeName(i);
+                int color = banks[target].synthMode() ? laneColors[i] : INK;
+                setSlot(exact[i], slot, "Paste to " + address, color, eligible);
+                setSlot(variations[i], slot, "Paste variation to " + address, color, eligible && vary);
+            }
+            int visibility = vary ? View.VISIBLE : View.GONE;
+            variationLabel.setVisibility(visibility);
+            variationRow.setVisibility(visibility);
+            rangeCard.setVisibility(visibility);
+            status.setText(parts == 0 ? "Choose what to paste" : !eligible ? "Choose a compatible bank"
+                    : "Destination  ·  Bank " + RoutPercussion.bankName(target));
+        }
+
+        private void setSlot(Button key, String slot, String description, int color, boolean enabled) {
+            key.setText(slot);
+            key.setContentDescription(description);
+            key.setEnabled(enabled);
+            key.setTextColor(color);
+            key.setAlpha(enabled ? 1f : .35f);
+        }
+
+        private void paste(int slot, boolean vary) {
+            if (!sound.canPaste(banks[target], parts)) { refresh(); return; }
+            RoutClipboard.Sound result = vary
+                    ? sound.varied(java.util.concurrent.ThreadLocalRandom.current(), soundVariationPercent) : sound;
+            String address = stripAddress(target, slot);
+            boolean changed = pasteSound(result, target, slot, parts);
+            refresh();
+            status.setText(changed ? (vary ? "Variation pasted to " : "Pasted to ") + address
+                    : address + " already matches");
+        }
+    }
+
+
+    private boolean pasteSound(RoutClipboard.Sound clip, int target, int slot, int parts) {
+        GestureEngine bank = banks[target];
+        if (!clip.changes(bank, slot, parts)) return false;
         rememberUndo();
-        clip.paste(bank, slot, patch);
-        if (bank.synthMode()) refreshSynthPage();
-        else refreshPercussionPanel();
-        if (view != null && view.overlay != BankOverlay.NONE && (!bank.synthMode() || slot == Math.max(0, selection))) {
-            reopenBankView(view);
+        clip.paste(bank, slot, parts);
+        if (bank == engine) {
+            BankView view = currentBankView();
+            if (bank.synthMode()) refreshSynthPage();
+            else refreshPercussionPanel();
+            if (view != null && view.overlay != BankOverlay.NONE && (!bank.synthMode() || slot == Math.max(0, selection))) {
+                reopenBankView(view);
+            }
         }
         updateAfterLoopEdit(SystemClock.uptimeMillis());
         return true;
@@ -9041,6 +9136,12 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
     private void nameItem(String title, String proposed, String field, int length, Runnable cancel,
                           SceneResult<String> accept) {
+        nameItem(title, proposed, field, length, cancel, null, accept, null);
+    }
+
+    private void nameItem(String title, String proposed, String field, int length, Runnable cancel,
+                          java.util.function.Function<String, String> validate, SceneResult<String> accept,
+                          SceneResult<String> copy) {
         LinearLayout body = new LinearLayout(this);
         body.setPadding(0, dp(8), 0, 0);
         EditText input = new EditText(this);
@@ -9053,21 +9154,20 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         input.setSelectAllOnFocus(true);
         input.setHint(field);
         body.addView(input, new LinearLayout.LayoutParams(-1, -2));
-        RoutDialog dialog = menu().setTitle(title).setView(body)
-                .setPositiveButton("Save", null)
+        RoutDialog.Builder builder = menu().setTitle(title).setView(body)
+                .setPositiveButton(copy == null ? "Save" : "Save / Update", null)
                 .setNegativeButton("Cancel", (view, which) -> {
                     if (cancel != null) cancel.run();
-                }).create();
+                });
+        if (copy != null) builder.setNeutralButton("Save a copy", null);
+        RoutDialog dialog = builder.create();
 
-        dialog.getButton(RoutDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            String name = input.getText().toString().trim();
-            if (name.isEmpty()) {
-                input.setError("Enter a name");
-                return;
-            }
-            dialog.dismiss();
-            accept.accept(name);
-        });
+        dialog.getButton(RoutDialog.BUTTON_POSITIVE).setOnClickListener(view ->
+                submitName(dialog, input, validate, accept));
+        if (copy != null) {
+            dialog.getButton(RoutDialog.BUTTON_NEUTRAL).setOnClickListener(view ->
+                    submitName(dialog, input, validate, copy));
+        }
         input.setOnEditorActionListener((view, action, event) -> {
             if (action != EditorInfo.IME_ACTION_DONE) return false;
             dialog.getButton(RoutDialog.BUTTON_POSITIVE).performClick();
@@ -9077,6 +9177,24 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
+    }
+
+    private void submitName(RoutDialog dialog, EditText input,
+                            java.util.function.Function<String, String> validate, SceneResult<String> action) {
+        String name = input.getText().toString().trim();
+        if (name.isEmpty()) {
+            input.setError("Enter a name");
+            return;
+        }
+        if (validate != null) {
+            String error = validate.apply(name);
+            if (error != null) {
+                input.setError(error);
+                return;
+            }
+        }
+        dialog.dismiss();
+        action.accept(name);
     }
 
     private void confirmSceneAction(String title, String action, Runnable confirmed) {
@@ -9300,12 +9418,165 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (webDialog != null) webDialog.dismiss();
     }
 
+    private static final int OPEN_SCENE_PACK = 460, SAVE_SCENE_PACK = 461;
+    private File preparedPack;
+
+    private void showPackOptions() {
+        menu().setTitle("Scene packs").setItems(new String[]{"Import pack", "Export pack"}, (dialog, item) -> {
+            if (item == 0) choosePackSource();
+            else runPackWork(() -> {
+                List<List<RoutSceneLibrary.Entry>> entries = new ArrayList<>();
+                entries.add(scenes.list());
+                entries.add(scenes.listChains());
+                return entries;
+            }, this::selectPackContents);
+        }).setNegativeButton("Back", null).show();
+    }
+
+    private void choosePackSource() {
+        Runnable files = () -> openFiles(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                .addCategory(Intent.CATEGORY_OPENABLE), RoutDocuments.DOCUMENTS, OPEN_SCENE_PACK);
+        String tree = linkedTree();
+        if (tree == null) { files.run(); return; }
+        runPackWork(() -> {
+            List<RoutDocuments.Entry> entries = RoutDocuments.open(getContentResolver(), Uri.parse(tree)).list(false);
+            entries.removeIf(entry -> !RoutWebShare.isPack(entry.name));
+            return entries;
+        }, entries -> {
+            String[] names = new String[entries.size() + 1];
+            for (int i = 0; i < entries.size(); i++) names[i] = entries.get(i).name;
+            names[entries.size()] = "Browse Android Files…";
+            menu().setTitle("Import from app folder").setItems(names, (d, i) -> {
+                if (i == entries.size()) files.run(); else previewPack(entries.get(i).uri);
+            }).setNegativeButton("Back", null).show();
+        });
+    }
+
+    private void selectPackContents(List<List<RoutSceneLibrary.Entry>> entries) {
+        if (entries.get(0).isEmpty() && entries.get(1).isEmpty()) { toast("Save a scene or chain first"); return; }
+        ArrayList<String> labels = new ArrayList<>();
+        for (RoutSceneLibrary.Entry entry : entries.get(0)) labels.add("Scene   " + entry.name);
+        for (RoutSceneLibrary.Entry entry : entries.get(1)) labels.add("Chain   " + entry.name);
+        android.widget.ListView list = new android.widget.ListView(this);
+        PanelStyle.menuList(list);
+        list.setDividerHeight(PopupInk.hairline(this));
+        list.setChoiceMode(android.widget.ListView.CHOICE_MODE_MULTIPLE);
+        list.setAdapter(new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_multiple_choice, labels) {
+            @Override public View getView(int position, View old, android.view.ViewGroup parent) {
+                android.widget.CheckedTextView row = (android.widget.CheckedTextView)super.getView(position, old, parent);
+                PanelStyle.menuRow(row, thorBuild());
+                row.setCheckMarkDrawable(PanelStyle.menuCheck(GestureActivity.this));
+                return row;
+            }
+        });
+        menu().upperEditor(this).setTitle("Select scenes and chains").setView(list)
+                .setNegativeButton("Cancel", null).setPositiveButton("Next", (d, n) -> {
+                    List<RoutSceneLibrary.Entry> sounds = new ArrayList<>(), chains = new ArrayList<>();
+                    int i = 0;
+                    for (RoutSceneLibrary.Entry entry : entries.get(0)) if (list.isItemChecked(i++)) sounds.add(entry);
+                    for (RoutSceneLibrary.Entry entry : entries.get(1)) if (list.isItemChecked(i++)) chains.add(entry);
+                    if (sounds.isEmpty() && chains.isEmpty()) { toast("Choose a scene or chain"); return; }
+                    EditText name = new EditText(this);
+                    name.setSingleLine(true);
+                    name.setText(chains.isEmpty() ? sounds.get(0).name : chains.get(0).name);
+                    name.selectAll();
+                    menu().setTitle("Name scene pack").setView(name).setNegativeButton("Cancel", null)
+                            .setPositiveButton("Prepare", (v, k) -> preparePack(name.getText().toString(), sounds, chains)).show();
+                }).show();
+    }
+
+    private void preparePack(String title, List<RoutSceneLibrary.Entry> sounds, List<RoutSceneLibrary.Entry> chains) {
+        runPackWork(() -> {
+            File file = File.createTempFile("scene-pack-", ".tmp", getCacheDir());
+            try {
+                ScenePack pack = scenes.exportPack(file, title, sounds, chains);
+                return new java.util.AbstractMap.SimpleEntry<>(file, pack);
+            } catch (IOException | RuntimeException error) { file.delete(); throw error; }
+        }, result -> {
+            File file = result.getKey();
+            ScenePack pack = result.getValue();
+            Runnable saveAs = () -> {
+                preparedPack = file;
+                openFiles(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
+                        .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, pack.filename()),
+                        RoutDocuments.DOCUMENTS, SAVE_SCENE_PACK);
+            };
+            String tree = linkedTree();
+            RoutDialog.Builder options = menu().setTitle(pack.name)
+                    .setMessage(pack.summary() + "\nReferenced scenes and audio are included.")
+                    .setNegativeButton("Cancel", (v, k) -> file.delete());
+            if (tree == null) options.setPositiveButton("Save as", (v, k) -> saveAs.run());
+            else options.setNeutralButton("Save as", (v, k) -> saveAs.run())
+                    .setPositiveButton("App folder", (v, k) -> runPackWork(() -> {
+                        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                            return RoutDocuments.open(getContentResolver(), Uri.parse(tree))
+                                    .receive(pack.filename(), file.length(), in, false);
+                        } finally { file.delete(); }
+                    }, saved -> toast("Saved " + saved)));
+            RoutDialog dialog = options.show();
+            dialog.setOnCancelListener(d -> file.delete());
+        });
+    }
+
+    private void previewPack(Uri uri) {
+        runPackWork(() -> {
+            File file = File.createTempFile("scene-pack-", ".tmp", getCacheDir());
+            try {
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(file)) {
+                    if (in == null) throw new IOException("Cannot open scene pack");
+                    ScenePack.copy(in, out, ScenePack.MAX_BYTES + (16L << 20));
+                }
+                ScenePack pack = ScenePack.inspect(file, RoutSceneLibrary.PACK_APP);
+                String info = pack.summary() + "\n\n" + android.text.TextUtils.join("\n", pack.scenes.values());
+                if (!pack.chains.isEmpty()) info += "\n\nChains\n" + android.text.TextUtils.join("\n", pack.chains);
+                if (scenes.importedPack(pack)) info = "Already imported. Import again to add separate copies.\n\n" + info;
+                return new java.util.AbstractMap.SimpleEntry<>(file, pack.name + "\n" + info);
+            } catch (IOException | RuntimeException error) { file.delete(); throw error; }
+        }, result -> {
+            File file = result.getKey();
+            RoutDialog dialog = menu().setTitle("Import scene pack").setMessage(result.getValue())
+                    .setNegativeButton("Cancel", (v, k) -> file.delete()).setPositiveButton("Import", (v, k) ->
+                            runPackWork(() -> {
+                                try { return scenes.importPack(file); } finally { file.delete(); }
+                            }, pack -> { refreshSceneLibrary(false); toast("Added " + pack.name); })).show();
+            dialog.setOnCancelListener(d -> file.delete());
+        });
+    }
+
+    private void savePreparedPack(Uri uri) {
+        File file = preparedPack;
+        preparedPack = null;
+        if (file == null || !file.isFile()) { toast("Prepare the pack again"); return; }
+        runPackWork(() -> {
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IOException("Cannot write pack");
+                java.nio.file.Files.copy(file.toPath(), out);
+            } finally { file.delete(); }
+            return "Scene pack saved";
+        }, this::toast);
+    }
+
+    private <T> void runPackWork(SceneWork<T> work, SceneResult<T> finished) {
+        SCENE_FILES.execute(() -> {
+            try {
+                T result = work.run();
+                handler.post(() -> { if (!isDestroyed() && !isFinishing()) finished.accept(result); });
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Scene pack", error);
+                handler.post(() -> {
+                    if (!isDestroyed() && !isFinishing()) toast("Scene pack: " + error.getMessage());
+                });
+            }
+        });
+    }
+
     private void showProjectOptions() {
         boolean linked = getPreferences(MODE_PRIVATE).contains(PROJECT_TREE);
         String[] options = {"Back up project", "Restore project", linked ? "Change backup folder" : "Choose backup folder"};
         menu().setTitle("SLAB project")
                 .setItems(options, (view, which) -> {
-                    if (which == 0 && linked) backupProject();
+                    if (which == 0) backupProject();
                     else if (which == 1) chooseProject();
                     else chooseBackupFolder();
                 })
@@ -9313,6 +9584,10 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     }
 
     private void chooseBackupFolder() {
+        chooseBackupFolder(CHOOSE_ROUT_FOLDER);
+    }
+
+    private void chooseBackupFolder(int request) {
         linkForUsb = false;
         menu().setTitle("SLAB folder")
                 .setMessage("Choose Documents in Android Files. SLAB uses your existing instrument folder or creates s3g SLAB for projects and recordings. WAV uploads go in its Samples folder.")
@@ -9320,7 +9595,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                     openFiles(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                                     .addFlags(FOLDER_ACCESS | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                                             | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION),
-                            RoutDocuments.DOCUMENTS, CHOOSE_ROUT_FOLDER);
+                            RoutDocuments.DOCUMENTS, request);
                 })
                 .setNegativeButton("Cancel", null).show();
     }
@@ -9343,6 +9618,14 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SAVE_SCENE_PACK || request == OPEN_SCENE_PACK) {
+            Uri selected = result == RESULT_OK && data != null ? data.getData() : null;
+            if (request == SAVE_SCENE_PACK) {
+                if (selected != null) savePreparedPack(selected);
+                else if (preparedPack != null) { preparedPack.delete(); preparedPack = null; }
+            } else if (selected != null) previewPack(selected);
+            return;
+        }
         if (request == OPEN_IMPULSE) {
             TransformEditor target = impulsePicker;
             impulsePicker = null;
@@ -9360,7 +9643,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
         if (uri == null) return;
         if (request == OPEN_MATERIAL_FOLDER) {
             importMaterial(Collections.singletonList(uri), true);
-        } else if (request == CHOOSE_ROUT_FOLDER) {
+        } else if (request == CHOOSE_ROUT_FOLDER || request == CHOOSE_PROJECT_SAVE_FOLDER) {
             boolean forUsb = linkForUsb;
             linkForUsb = false;
             if ((data.getFlags() & FOLDER_ACCESS) != FOLDER_ACCESS) {
@@ -9387,7 +9670,9 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
                 toast("SLAB folder ready");
                 stopUsbShare();
                 stopWebShare();
-                if (forUsb) showUsbShare(); else showProjectOptions();
+                if (request == CHOOSE_PROJECT_SAVE_FOLDER) backupProject();
+                else if (forUsb) showUsbShare();
+                else showProjectOptions();
             });
         } else if (request == OPEN_ROUT_PROJECT) {
             menu().setTitle("Restore SLAB project?")
@@ -9401,32 +9686,48 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     private void backupProject() {
         String tree = getPreferences(MODE_PRIVATE).getString(PROJECT_TREE, null);
         if (tree == null) {
-            chooseBackupFolder();
+            chooseBackupFolder(CHOOSE_PROJECT_SAVE_FOLDER);
             return;
         }
+        String proposed = getPreferences(MODE_PRIVATE).getString(LAST_PROJECT_NAME, null);
+        if (proposed == null) {
+            proposed = "SLAB-" + new SimpleDateFormat("yyyy-MM-dd_HHmmss-SSS", Locale.US).format(new Date());
+        }
+        nameItem("Save project", proposed, "Project name",
+                ProjectFilename.MAX_STEM + RoutSceneLibrary.PROJECT_EXTENSION.length(), null,
+                ProjectFilename::error, entered -> saveProject(tree, ProjectFilename.stem(entered), false),
+                entered -> saveProject(tree, ProjectFilename.stem(entered), true));
+    }
+
+    private void saveProject(String tree, String stem, boolean makeCopy) {
         GestureScenes.Scene working = snapshotScene();
         GestureMidiMap routing = midiMap;
         boolean spatial = analysisEnabled;
         List<RoutModulation.Mapping> midiLearn = learnedMappings;
-        String timestamp = new SimpleDateFormat("yyyy-MM-dd_HHmmss-SSS", Locale.US).format(new Date());
-        String name = "SLAB-" + timestamp + RoutSceneLibrary.PROJECT_EXTENSION;
         runSceneWork("Backup failed. Check the folder in Android Files and try again.", () -> {
             File staged = File.createTempFile("rout-project-", ".tmp", getCacheDir());
             try {
                 scenes.exportProject(staged, working, routing, spatial, midiLearn);
-                RoutDocuments.open(getContentResolver(), Uri.parse(tree)).writeBackup(staged, name);
-                return name;
+                return RoutDocuments.open(getContentResolver(), Uri.parse(tree)).writeBackup(staged, stem, makeCopy);
             } finally {
                 staged.delete();
             }
-        }, saved -> toast("Saved " + saved));
+        }, saved -> {
+            if (!makeCopy || !getPreferences(MODE_PRIVATE).contains(LAST_PROJECT_NAME)) {
+                getPreferences(MODE_PRIVATE).edit().putString(LAST_PROJECT_NAME, ProjectFilename.stem(saved)).apply();
+            }
+            toast("Saved " + saved);
+        });
     }
 
     private void restoreProject(Uri uri) {
         runSceneWork("Could not restore this SLAB project", () -> {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException("Cannot read this backup");
-                return scenes.importProject(in);
+                RoutSceneLibrary.Project imported = scenes.importProject(in);
+                String name = RoutDocuments.projectName(getContentResolver(), uri);
+                getPreferences(MODE_PRIVATE).edit().putString(LAST_PROJECT_NAME, name).apply();
+                return imported;
             }
         }, project -> {
             updateMidiRouting(project.midi, project.spatialMidi);
@@ -9506,6 +9807,7 @@ public final class GestureActivity extends Activity implements RoutModEditor.Hos
     }
 
     private void restoreScene(GestureScenes.Scene scene, long now, boolean keepClock, boolean play) {
+        if (soundDestinationDialog != null) soundDestinationDialog.dismiss();
         recordingClip = false;
         if (dj44 != null) {
             dj44.endScrubs(now);

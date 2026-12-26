@@ -129,13 +129,17 @@ final class RoutSceneChain {
     }
 
     RoutSceneChain remap(Map<String, String> scenes) {
+        return remap(scenes, Collections.emptyMap());
+    }
+
+    RoutSceneChain remap(Map<String, String> scenes, Map<String, String> labels) {
         List<Step> mapped = new ArrayList<>(steps.size());
         for (Step step : steps) {
             if (step.isRest()) {
                 mapped.add(step);
             } else {
                 String id = scenes.get(step.scene);
-                mapped.add(new Step(id == null ? "missing-" + UUID.randomUUID() : id, step.label, step.quarters, step.repeats));
+                mapped.add(new Step(id == null ? "missing-" + UUID.randomUUID() : id, labels.getOrDefault(step.scene, step.label), step.quarters, step.repeats));
             }
         }
         return new RoutSceneChain(mapped, loop);

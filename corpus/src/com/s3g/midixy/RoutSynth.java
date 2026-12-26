@@ -398,7 +398,7 @@ final class RoutSynth {
         for (int path = 0; path < mix.length; path++) updateMix(path);
     }
 
-    private void updateMix(int path) {
+    void updateMix(int path) {
         int[] strip = mix[path];
         routes[path] = mixRoute(path, strip[Mix.LEVEL.ordinal()] * .01f, strip[Mix.PAN.ordinal()] * .01f,
                 strip[Mix.DELAY.ordinal()] * .01f, strip[Mix.REVERB.ordinal()] * .01f, Float.NaN, ensembleSends[path] * .01f);

@@ -112,9 +112,40 @@ final class RoutDocuments {
         return files;
     }
 
-    void writeBackup(File source, String name) throws IOException {
+    static String projectName(ContentResolver resolver, Uri uri) {
+        try (Cursor details = resolver.query(uri, new String[] {COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (details != null && details.moveToFirst() && !details.isNull(0)) {
+                String name = details.getString(0);
+                if (ProjectFilename.error(name) == null) return ProjectFilename.stem(name);
+            }
+        } catch (RuntimeException ignored) {
+            // A readable project can come from a provider without filename metadata.
+        }
+        return null;
+    }
+
+    String writeBackup(File source, String stem, boolean makeCopy) throws IOException {
+        java.util.TreeSet<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        String name = stem + RoutSceneLibrary.PROJECT_EXTENSION;
+        Uri existing = null;
+        try (Cursor entries = children(root)) {
+            while (entries.moveToNext()) {
+                String found = entries.getString(1);
+                if (found == null) continue;
+                names.add(found);
+                if (!makeCopy && found.equalsIgnoreCase(name)) {
+                    if (existing != null || MIME_TYPE_DIR.equals(entries.getString(2))) {
+                        throw new IOException("Project name is ambiguous or belongs to a folder");
+                    }
+                    existing = child(entries.getString(0));
+                    name = found;
+                }
+            }
+        }
+        String spare = ProjectFilename.available(ProjectFilename.stem(name), names);
         try (FileInputStream input = new FileInputStream(source)) {
-            receive(name, source.length(), input, false);
+            return writeDocument(root, makeCopy ? spare : name, source.length(), input,
+                    "application/octet-stream", existing, spare);
         }
     }
 
@@ -138,6 +169,11 @@ final class RoutDocuments {
 
     private String receive(String name, long length, InputStream input, Uri destination, String mime)
             throws IOException {
+        return writeDocument(destination, name, length, input, mime, null, null);
+    }
+
+    private String writeDocument(Uri destination, String name, long length, InputStream input, String mime,
+                                 Uri existing, String spare) throws IOException {
         Uri partial = DocumentsContract.createDocument(resolver, destination,
                 mime, ".nout-" + UUID.randomUUID() + ".partial");
         if (partial == null) throw new IOException("Cannot create the file");
@@ -147,8 +183,7 @@ final class RoutDocuments {
                 if (output == null) throw new IOException("Cannot write the file");
                 RoutWebShare.copyExact(input, output, length);
             }
-            complete = DocumentsContract.renameDocument(resolver, partial, name);
-            if (complete == null) throw new IOException("Cannot finish the file");
+            complete = existing == null ? rename(partial, name) : replace(partial, existing, name, spare);
         } catch (IOException | RuntimeException failure) {
             try {
                 DocumentsContract.deleteDocument(resolver, partial);
@@ -164,4 +199,32 @@ final class RoutDocuments {
         }
         return name;
     }
+    private Uri rename(Uri file, String name) throws IOException {
+        Uri result = DocumentsContract.renameDocument(resolver, file, name);
+        if (result == null) throw new IOException("Cannot rename document to " + name);
+        return result;
+    }
+
+    private Uri replace(Uri staged, Uri existing, String name, String spare) throws IOException {
+        // SAF has no atomic replace. Keep the old archive under a loadable name during the swap.
+        Uri previous = rename(existing, spare);
+        Uri updated;
+        try {
+            updated = rename(staged, name);
+        } catch (IOException | RuntimeException failure) {
+            try {
+                rename(previous, name);
+            } catch (IOException | RuntimeException rollback) {
+                failure.addSuppressed(rollback);
+            }
+            throw failure;
+        }
+        try {
+            DocumentsContract.deleteDocument(resolver, previous);
+        } catch (IOException | RuntimeException ignored) {
+            // The update is complete. A provider that declines cleanup keeps the numbered backup.
+        }
+        return updated;
+    }
+
 }

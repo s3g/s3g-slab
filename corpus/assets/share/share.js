@@ -112,7 +112,7 @@ async function refresh() {
     const [id, bytes] = row.split("\t");
     return { id, bytes: Number(bytes), group: id[0], name: decodeURIComponent(id.slice(2)) };
   });
-  displayList(byId("projects"), files.filter(file => file.group === "P"), "No saved projects");
+  displayList(byId("projects"), files.filter(file => file.group === "P"), "No projects or scene packs");
   displayList(byId("takes"), files.filter(file => file.group !== "P"), "No finished recordings");
   updateSend();
 }
@@ -156,7 +156,7 @@ function select(input, fromFolder) {
   let skipped = 0;
   for (const file of files) {
     const wav = wavFile(file.name);
-    if (!(wav || !fromFolder && /\.(noutproject|mp4)$/i.test(file.name))) {
+    if (!(wav || !fromFolder && /\.(noutproject|slabpack|mp4)$/i.test(file.name))) {
       skipped++;
       continue;
     }

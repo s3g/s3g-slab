@@ -54,6 +54,7 @@ public final class NoutMaterialSmoke {
 
         testBankLoad();
         testSoundClipboard();
+        bankSoundDestinations();
         testNewReaders(corpus, cell);
         testCellFade(corpus, cell);
         testTimedCellStreams(root);
@@ -927,6 +928,76 @@ public final class NoutMaterialSmoke {
         check(recalled.soundAssigned(5) && !recalled.soundAssigned(0), "explicit spectral default survives saving");
         recalled.spectralMode = false;
         check(new SlabSoundLoad(recalled, defaults, 0, true, 0).count == 0, "explicit time defaults survive saving");
+    }
+
+    private static void bankSoundDestinations() {
+        GestureEngine a = new GestureEngine(0), e = new GestureEngine(4), f = new GestureEngine(5);
+        a.setSynth(true, 0);
+        e.setSynth(true, 0);
+        f.setPercussion(true, 0);
+        int mix = RoutClipboard.MIX, sends = RoutClipboard.SENDS, sound = RoutClipboard.SOUND;
+        int delay = RoutSynth.Mix.DELAY.ordinal(), level = RoutSynth.Mix.LEVEL.ordinal();
+        a.synth.setMix(0, RoutSynth.Mix.LEVEL, 27);
+        a.synth.setMix(0, RoutSynth.Mix.PAN, -37);
+        a.synth.setMix(0, RoutSynth.Mix.DELAY, 63);
+        a.synth.setMix(0, RoutSynth.Mix.REVERB, 24);
+        a.synth.setDuckKey(0, 75);
+        a.synth.setEnsembleSend(0, 48);
+        RoutMixerEq.Settings eq = RoutMixerEq.Settings.of(-2, 3, 1, 4);
+        a.synth.setEq(0, eq);
+        RoutClipboard.Sound source = new RoutClipboard.Sound("A:P1", a, 0);
+        a.synth.setMix(0, RoutSynth.Mix.LEVEL, 99);
+        a.synth.setMix(0, RoutSynth.Mix.DELAY, 0);
+        e.synth.soloMask = 4;
+        e.synth.muteMask = 8;
+        e.synth.bankLevel = 82;
+        RoutSynth before = e.synth.copy();
+        check(source.changes(e, 0, mix) && !source.canPaste(e, 0), "independent clipboard scopes");
+        source.paste(e, 0, mix);
+        check(e.synth.mix[0][level] == 27 && e.synth.equalizers[0] == eq
+                && e.synth.mix[0][RoutSynth.Mix.PAN.ordinal()] == -37
+                && e.synth.mix[0][delay] == before.mix[0][delay] && e.synth.mix[1][level] == before.mix[1][level],
+                "A strip copied to E without sends or adjacent strips");
+        e.synth.setEq(0, RoutMixerEq.Settings.of(-2, 3, 1, 4));
+        check(!source.changes(e, 0, mix), "equal EQ values do not consume undo");
+        source.paste(e, 0, sends);
+        check(e.synth.mix[0][delay] == 63 && e.synth.mix[0][RoutSynth.Mix.REVERB.ordinal()] == 24
+                && e.synth.duckKeys[0] == 75 && e.synth.ensembleSends[0] == 48
+                && Math.abs(e.synth.routes[0].delay - .63f) < .0001f, "cached output includes all pasted sends");
+        check(e.synth.soloMask == 4 && e.synth.muteMask == 8 && e.synth.bankLevel == 82,
+                "paste preserves bank and transport mix settings");
+        e.synth.applySettings(before);
+        check(e.synth.mix[0][level] == before.mix[0][level] && e.synth.ensembleSends[0] == before.ensembleSends[0],
+                "destination bank snapshot restores the mix and sends");
+        check(!source.canPaste(f, sound | sends) && source.canPaste(f, sends), "strip compatibility across bank types");
+        int drum = RoutPercussionMix.Bus.DRUM.ordinal();
+        f.percussion.sends[0][drum] = 17;
+        RoutDrumPatch keep = f.percussion.patches[0];
+        source.paste(f, 0, mix | sends);
+        check(f.percussion.levels[0] == 27 && f.percussion.sends[0][RoutPercussionMix.Bus.DUCK.ordinal()] == 75
+                && f.percussion.sends[0][drum] == 17 && f.percussion.patches[0] == keep,
+                "common sends cross strips without mapping Ensemble to Drum Bus");
+        RoutClipboard.Sound node = new RoutClipboard.Sound("F:N1", f, 0);
+        node.paste(f, 1, sends);
+        check(f.percussion.sends[1][drum] == 17 && !node.changes(f, 1, sends), "node to node includes Drum Bus");
+        e.synth.setEnsembleSend(1, 8);
+        node.paste(e, 1, sends);
+        check(e.synth.ensembleSends[1] == 8 && e.synth.duckKeys[1] == 75, "node to path preserves Ensemble");
+        check(!node.canPaste(new GestureEngine(7), mix), "MIDI banks have no strip destination");
+        GestureEngine otherNodes = new GestureEngine(6);
+        otherNodes.setPercussion(true, 0);
+        otherNodes.percussion.patches[0] = f.percussion.patches[1];
+        node.paste(otherNodes, 0, sound | mix | sends);
+        check(otherNodes.percussion.patches[0] == keep && otherNodes.percussion.levels[0] == 27
+                && otherNodes.percussion.sends[0][drum] == 17 && !node.changes(otherNodes, 0, sound | mix | sends),
+                "combined paste updates a node on another bank and a repeated paste is a no-op");
+        RoutClipboard.Sound varied = source.varied(new java.util.Random(4), 16);
+        varied.paste(e, 2, sound | mix | sends);
+        check(e.synth.samplePatch(2).same(varied.sample) && !source.changes(e, 2, mix | sends),
+                "variation carries the original strip exactly");
+        e.synth.spectralMode = true;
+        check(!source.canPaste(e, sound | mix) && source.canPaste(e, mix | sends),
+                "field type restricts patch copies but accepts strip settings");
     }
 
     private static void testSoundClipboard() {
